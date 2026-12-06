@@ -1,0 +1,131 @@
+# YouTube → Discord upload bot
+
+Every time a new video or Short goes public on your YouTube channel, this bot posts it in a Discord channel:
+
+> ⚡ New Short from **YouPepsi**!
+> **Fortnite aura edit**
+> https://www.youtube.com/shorts/…
+
+Discord turns the link into a playable video preview. Normal videos get the 🎬 "just uploaded a new video!" message instead.
+
+It runs for free on GitHub, every 10 minutes, so your computer doesn't need to stay on. It remembers what it already posted, so nothing gets posted twice, and it never spams your old videos.
+
+Setup takes about 10 minutes.
+
+---
+
+## 1. Make a Discord webhook
+
+A webhook lets the bot post in one channel.
+
+1. In Discord, hover over the channel where the posts should go and click the ⚙️ gear (**Edit Channel**).
+2. Go to **Integrations → Webhooks → New Webhook**.
+3. Give it a name (for example *YouPepsi Uploads*) and, if you like, your channel logo as its picture. That name and picture are what people will see on the posts.
+4. Click **Copy Webhook URL** and keep it somewhere for step 4.
+
+You need the **Manage Webhooks** permission on the server (server owners have it).
+
+> Treat the webhook URL like a password: anyone who has it can post in that channel.
+
+## 2. Find your YouTube channel ID
+
+1. Sign in to YouTube with the channel's account.
+2. Open **youtube.com/account_advanced**.
+3. Copy the **Channel ID**. It starts with `UC` and is 24 characters long.
+
+Your @handle won't work here; it has to be the `UC…` ID.
+
+## 3. Put the bot on GitHub
+
+1. Make a free account at github.com if you don't have one.
+2. Click **+ → New repository**. Name it `youtube-discord-bot`, choose **Public**, and click **Create repository**.
+   * Public is fine: your webhook URL goes into GitHub *Secrets* (step 4), which nobody can see, even in a public repo. Public repos also get unlimited free running time.
+   * If you'd rather make it private, private repos only get a monthly allowance of free minutes, and checking every 10 minutes would use it up. In that case, change `*/10` to `*/30` in the workflow file (checks every 30 minutes).
+3. On the new repo page, click **uploading an existing file**, drag in `youtube_to_discord.py` and `README.md`, and click **Commit changes**.
+4. Click **Add file → Create new file**. For the name, type exactly:
+   `.github/workflows/youtube-to-discord.yml`
+   (typing the `/` makes the folders). Paste in the contents of that file from this folder, then **Commit changes**.
+
+If you use git, you can instead unzip this folder and push it as-is.
+
+## 4. Add your settings
+
+In the repo, go to **Settings → Secrets and variables → Actions**.
+
+* **Secrets** tab → **New repository secret**
+  * Name: `DISCORD_WEBHOOK_URL`, Value: the webhook URL from step 1
+* **Variables** tab → **New repository variable**
+  * Name: `YOUTUBE_CHANNEL_ID`, Value: the `UC…` ID from step 2
+
+## 5. Turn it on and test it
+
+1. Open the **Actions** tab. If GitHub asks, click to enable workflows.
+2. Click **YouTube to Discord** on the left → **Run workflow** → tick **"Post my newest video to Discord now, as a test"** → **Run workflow**.
+3. In about 30 seconds your newest video should appear in Discord. The test doesn't change anything.
+
+That's it. From now on it checks every 10 minutes. The first normal run quietly notes your existing videos without posting them; after that, every new upload gets posted.
+
+---
+
+## Optional extras
+
+Add these in the same **Settings → Secrets and variables → Actions** page.
+
+| Name | Type | What it does |
+|---|---|---|
+| `DISCORD_PING` | Variable | Pings people with each post. `@everyone`, `@here`, or a role as `<@&ROLE_ID>` (turn on Developer Mode in Discord, then right-click the role → **Copy Role ID**). |
+| `MESSAGE_VIDEO` | Variable | Your own message for normal videos. |
+| `MESSAGE_SHORT` | Variable | Your own message for Shorts. |
+| `BOT_NAME` | Variable | Name shown on the posts (otherwise the webhook's name). |
+| `YOUTUBE_API_KEY` | Secret | Makes the bot more reliable (see below). |
+
+**Message placeholders:** `{ping}` `{channel}` `{title}` `{url}`. Type `\n` for a new line.
+Example: `{ping} 🔥 {channel} dropped a new video: {title}\n{url}`
+
+### YouTube API key (optional, recommended)
+
+Without a key, the bot reads your channel's public RSS feed. That feed sometimes fails for a while. The bot handles it (it just tries again on the next run), but an announcement can come a little late. With a free API key it reads YouTube's official API instead and only falls back to the feed if that fails.
+
+1. Go to **console.cloud.google.com** and create a project.
+2. **APIs & Services → Library**, search **YouTube Data API v3**, click **Enable**.
+3. **APIs & Services → Credentials → Create credentials → API key**. Restrict the key to *YouTube Data API v3*.
+4. Add it as the secret `YOUTUBE_API_KEY`.
+
+Each check uses 1 unit of the free 10,000-units-a-day quota, so checking every 10 minutes uses about 144 a day.
+
+---
+
+## How it works
+
+* GitHub runs `youtube_to_discord.py` every 10 minutes.
+* It reads your channel's latest public uploads and compares them with `seen_videos.json`, the bot's list of videos it already posted. GitHub saves that file back into the repo after each run (you'll see "Update posted videos" commits; that's normal).
+* For each new upload it checks whether it's a Short, then posts the right message, oldest first, so a batch of Shorts shows up in order.
+* Safety rules: it never posts more than 10 at once, never posts videos older than 48 hours, and if Discord refuses a message, it doesn't mark that video as done, so the next run tries again.
+
+## If something goes wrong
+
+* **I uploaded but nothing appeared yet.** GitHub's timer can run late at busy times (sometimes 15–30 minutes), and YouTube can take a few minutes to list a new upload. Check the **Actions** tab: each run's log says what it found.
+* **GitHub emailed me that a run failed.** Open the run. "Discord refused the message" with 401/404 means the webhook was deleted or the URL is wrong: make a new webhook and update `DISCORD_WEBHOOK_URL`. The missed video is posted on the next successful run.
+* **"doesn't look like a channel ID"**: you used the @handle or a link. Use the `UC…` ID from step 2.
+* **The schedule got paused.** GitHub pauses schedules in public repos with no activity for 60 days. The workflow refreshes itself to prevent that, but if GitHub ever shows "This scheduled workflow is disabled", click **Enable workflow** on the Actions tab.
+* **A Short was announced as a video, or the other way round.** Shorts detection is a best guess from YouTube's Shorts link. The link still opens the right video either way.
+
+## Running it on your own computer instead
+
+If you have a computer that's always on, you can skip GitHub. You need Python 3.8+, nothing else.
+
+macOS / Linux:
+```
+export DISCORD_WEBHOOK_URL="https://discord.com/api/webhooks/..."
+export YOUTUBE_CHANNEL_ID="UC..."
+python3 youtube_to_discord.py --loop 10
+```
+
+Windows (Command Prompt):
+```
+set DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...
+set YOUTUBE_CHANNEL_ID=UC...
+python youtube_to_discord.py --loop 10
+```
+
+It checks every 10 minutes until you close the window.
