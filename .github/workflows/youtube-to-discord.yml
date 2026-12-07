@@ -1,0 +1,62 @@
+name: YouTube to Discord
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"   # every 10 minutes (GitHub may start it a few minutes late)
+  workflow_dispatch:
+    inputs:
+      test_post:
+        description: "Post my newest video to Discord now, as a test"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write   # to save seen_videos.json back to the repo
+  actions: write    # to keep the schedule from being paused after 60 quiet days
+
+concurrency:
+  group: youtube-to-discord
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check for new uploads
+        env:
+          YOUTUBE_CHANNEL_ID: ${{ vars.YOUTUBE_CHANNEL_ID }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          DISCORD_PING: ${{ vars.DISCORD_PING }}
+          MESSAGE_VIDEO: ${{ vars.MESSAGE_VIDEO }}
+          MESSAGE_SHORT: ${{ vars.MESSAGE_SHORT }}
+          BOT_NAME: ${{ vars.BOT_NAME }}
+          TEST_POST: ${{ inputs.test_post }}
+        run: python3 youtube_to_discord.py
+
+      - name: Remember what was posted
+        if: always()
+        run: |
+          if [ -n "$(git status --porcelain -- seen_videos.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add seen_videos.json
+            git commit -m "Update posted videos"
+            git pull --rebase --quiet || true
+            git push
+          fi
+
+      - name: Keep the schedule alive
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last_commit=$(git log -1 --format=%ct)
+          if [ $(( $(date +%s) - last_commit )) -gt $(( 45 * 86400 )) ]; then
+            gh api -X PUT "repos/${{ github.repository }}/actions/workflows/youtube-to-discord.yml/enable"
+            echo "Refreshed the schedule so GitHub doesn't pause it."
+          fi
