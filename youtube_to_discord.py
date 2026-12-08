@@ -13,6 +13,12 @@ Settings (environment variables):
   YOUTUBE_API_KEY      optional  YouTube Data API v3 key. More reliable than
                                  the public RSS feed, which sometimes hiccups.
   DISCORD_PING         optional  Who to ping, e.g. "@everyone" or "<@&ROLE_ID>"
+  DISCORD_WEBHOOK_URL_2, DISCORD_WEBHOOK_URL_3
+                       optional  Webhooks for a 2nd and 3rd Discord server. Each server
+                                 has its own memory, so a new one never gets old videos.
+  DISCORD_PING_2, DISCORD_PING_3
+                       optional  Who to ping in those servers. Empty = same as
+                                 DISCORD_PING; "none" = ping nobody there.
   MESSAGE_VIDEO        optional  Message for normal videos (see placeholders)
   MESSAGE_SHORT        optional  Message for Shorts (see placeholders)
   BOT_NAME             optional  Name the message is posted under
@@ -27,6 +33,7 @@ Run once:            python3 youtube_to_discord.py
 Keep running (PC):   python3 youtube_to_discord.py --loop 10     (checks every 10 min)
 """
 
+import functools
 import json
 import os
 import sys
@@ -168,6 +175,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+@functools.lru_cache(maxsize=256)
 def is_short(vid):
     """youtube.com/shorts/<id> answers 200 for a Short and redirects for a normal video."""
     opener = urllib.request.build_opener(_NoRedirect)
@@ -243,22 +251,32 @@ def post_discord(webhook, content, ping="", username=""):
 # ---------------------------------------------------------------- memory
 
 def load_state(path):
+    """seen = what server 1 has been sent; targets = the same list for servers 2 and 3."""
     try:
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
-        return {"initialized": bool(data.get("initialized")), "seen": list(data.get("seen", []))}
+        targets = data.get("targets") if isinstance(data.get("targets"), dict) else {}
+        return {"initialized": bool(data.get("initialized")), "seen": list(data.get("seen", [])),
+                "targets": {str(k): list(v) for k, v in targets.items()}}
     except FileNotFoundError:
-        return {"initialized": False, "seen": []}
+        return {"initialized": False, "seen": [], "targets": {}}
     except (ValueError, OSError) as e:
         log(f"  Couldn't read {path} ({e}); starting fresh.")
-        return {"initialized": False, "seen": []}
+        return {"initialized": False, "seen": [], "targets": {}}
 
 
 def save_state(path, state):
-    state["seen"] = state["seen"][-KEEP_IDS:]
+    # Trim in place: the posting loop keeps hold of these same lists.
+    del state["seen"][:-KEEP_IDS]
+    targets = state.setdefault("targets", {})
+    for key in targets:
+        del targets[key][:-KEEP_IDS]
+    out = {"initialized": state["initialized"], "seen": state["seen"]}
+    if targets:  # only written once there is a second server, so one-server files stay as before
+        out["targets"] = targets
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(state, f, indent=2)
+        json.dump(out, f, indent=2)
         f.write("\n")
     os.replace(tmp, path)
 
@@ -287,7 +305,6 @@ def run_once():
             "long (a handle like @name won't work). See README.md for how to find it.")
         return 1
 
-    ping = env("DISCORD_PING")
     bot_name = env("BOT_NAME")
     templates = {"video": env("MESSAGE_VIDEO", DEFAULT_VIDEO),
                  "short": env("MESSAGE_SHORT", DEFAULT_SHORT)}
@@ -296,6 +313,7 @@ def run_once():
         max_age = timedelta(hours=float(env("MAX_AGE_HOURS", "48")))
     except ValueError:
         max_age = timedelta(hours=48)
+    targets = get_targets()
 
     log(f"Checking channel {cid} ...")
     videos = get_uploads(cid, env("YOUTUBE_API_KEY"))
@@ -310,45 +328,84 @@ def run_once():
             return 0
         newest = max(videos, key=lambda v: v["published"] or datetime.min.replace(tzinfo=timezone.utc))
         log("Test post (does not change what the bot remembers):")
-        return 0 if announce(newest, webhook, ping, bot_name, templates) else 1
+        results = []
+        for t in targets:
+            log(f" Server {t['key']}:")
+            results.append(announce(newest, t["url"], t["ping"], bot_name, templates))
+        return 0 if all(results) else 1
 
     state = load_state(state_path)
     if not state["initialized"]:
-        state = {"initialized": True, "seen": [v["id"] for v in videos]}
+        ids = [v["id"] for v in videos]
+        state = {"initialized": True, "seen": ids,
+                 "targets": {t["key"]: list(ids) for t in targets if t["key"] != "1"}}
         save_state(state_path, state)
         log(f"First run: noted the {len(videos)} existing video(s) without posting them. "
             "From now on every new upload goes to Discord.")
         return 0
 
-    seen = set(state["seen"])
-    new = [v for v in videos if v["id"] not in seen]
-    if not new:
-        log("No new uploads.")
-        return 0
+    # A server added later starts from what server 1 has already had, so it never
+    # gets old videos, but does get anything new that server 1 is about to get too.
+    for t in targets:
+        if t["key"] != "1" and t["key"] not in state["targets"]:
+            state["targets"][t["key"]] = list(state["seen"])
+            log(f"Server {t['key']} is new: it will get every upload from now on (no old videos).")
+    save_state(state_path, state)
 
     now = datetime.now(timezone.utc)
+    failed = False
+    for t in targets:
+        seen_list = state["seen"] if t["key"] == "1" else state["targets"][t["key"]]
+        if not post_new(t, seen_list, videos, now, max_age, bot_name, templates, state_path, state):
+            failed = True
+    return 1 if failed else 0
+
+
+def get_targets():
+    """Server 1 = DISCORD_WEBHOOK_URL; servers 2 and 3 = DISCORD_WEBHOOK_URL_2 / _3.
+    DISCORD_PING_2 / _3 pick who to ping there; empty = same as DISCORD_PING; "none" = nobody."""
+    base_ping = env("DISCORD_PING")
+    targets = []
+    for key, suffix in (("1", ""), ("2", "_2"), ("3", "_3")):
+        url = env("DISCORD_WEBHOOK_URL" + suffix)
+        if not url:
+            continue
+        ping = base_ping if key == "1" else env("DISCORD_PING" + suffix, base_ping)
+        if ping.lower() == "none":
+            ping = ""
+        targets.append({"key": key, "url": url, "ping": ping})
+    return targets
+
+
+def post_new(target, seen_list, videos, now, max_age, bot_name, templates, state_path, state):
+    """Post one server's new uploads, oldest first. Returns False if Discord refused one."""
+    seen = set(seen_list)
+    new = [v for v in videos if v["id"] not in seen]
+    if not new:
+        log(f"Server {target['key']}: no new uploads.")
+        return True
+    log(f"Server {target['key']}: {len(new)} new upload(s).")
     new.sort(key=lambda v: v["published"] or now)  # oldest first, so Discord reads in order
     if len(new) > MAX_POSTS_PER_RUN:
         skipped = new[:-MAX_POSTS_PER_RUN]
         log(f"  {len(new)} new at once; only posting the newest {MAX_POSTS_PER_RUN}.")
-        state["seen"].extend(v["id"] for v in skipped)
+        seen_list.extend(v["id"] for v in skipped)
         new = new[-MAX_POSTS_PER_RUN:]
-
-    failed = False
+    ok = True
     for video in new:
         if video["published"] and now - video["published"] > max_age:
             log(f"  Skipping old video (published {video['published']:%Y-%m-%d}): {video['title']}")
-            state["seen"].append(video["id"])
+            seen_list.append(video["id"])
             continue
-        if announce(video, webhook, ping, bot_name, templates):
-            state["seen"].append(video["id"])
+        if announce(video, target["url"], target["ping"], bot_name, templates):
+            seen_list.append(video["id"])
             save_state(state_path, state)  # save after each post so nothing is posted twice
         else:
-            failed = True
-            log("  Not marking it as posted; the next run will try again.")
+            ok = False
+            log("  Not marking it as posted for this server; the next run will try again.")
             break
     save_state(state_path, state)
-    return 1 if failed else 0
+    return ok
 
 
 def main(argv):
