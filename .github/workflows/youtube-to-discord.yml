@@ -31,6 +31,10 @@ jobs:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           DISCORD_PING: ${{ vars.DISCORD_PING }}
+          DISCORD_WEBHOOK_URL_2: ${{ secrets.DISCORD_WEBHOOK_URL_2 }}
+          DISCORD_PING_2: ${{ vars.DISCORD_PING_2 }}
+          DISCORD_WEBHOOK_URL_3: ${{ secrets.DISCORD_WEBHOOK_URL_3 }}
+          DISCORD_PING_3: ${{ vars.DISCORD_PING_3 }}
           MESSAGE_VIDEO: ${{ vars.MESSAGE_VIDEO }}
           MESSAGE_SHORT: ${{ vars.MESSAGE_SHORT }}
           BOT_NAME: ${{ vars.BOT_NAME }}
