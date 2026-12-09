@@ -13,11 +13,12 @@ Settings (environment variables):
   YOUTUBE_API_KEY      optional  YouTube Data API v3 key. More reliable than
                                  the public RSS feed, which sometimes hiccups.
   DISCORD_PING         optional  Who to ping, e.g. "@everyone" or "<@&ROLE_ID>"
-  DISCORD_WEBHOOK_URL_2, DISCORD_WEBHOOK_URL_3
-                       optional  Webhooks for a 2nd and 3rd Discord server. Each server
-                                 has its own memory, so a new one never gets old videos.
-  DISCORD_PING_2, DISCORD_PING_3
-                       optional  Who to ping in those servers. Empty = same as
+  DISCORD_WEBHOOK_URL_2 ... DISCORD_WEBHOOK_URL_20
+                       optional  Webhooks for more Discord channels or servers. Each
+                                 one has its own memory, so a new one never gets old
+                                 videos. Just add the secret; no file changes needed.
+  DISCORD_PING_2 ... DISCORD_PING_20
+                       optional  Who to ping in each of those. Empty = same as
                                  DISCORD_PING; "none" = ping nobody there.
   MESSAGE_VIDEO        optional  Message for normal videos (see placeholders)
   MESSAGE_SHORT        optional  Message for Shorts (see placeholders)
@@ -59,6 +60,7 @@ DEFAULT_SHORT = "{ping} ⚡ New Short from **{channel}**!\n**{title}**\n{url}"
 
 KEEP_IDS = 300          # how many posted video IDs to remember
 MAX_POSTS_PER_RUN = 10  # safety cap so a glitch can never flood the channel
+MAX_CHANNELS = 20       # DISCORD_WEBHOOK_URL plus _2 ... _20
 
 NS = {
     "a": "http://www.w3.org/2005/Atom",
@@ -70,8 +72,27 @@ def log(msg):
     print(msg, flush=True)
 
 
+_EXTRA = None
+
+
+def _extra_settings():
+    """Every repo secret and variable, passed in by the workflow as JSON
+    (ALL_SECRETS / ALL_VARS), so new channels need only a new secret."""
+    global _EXTRA
+    if _EXTRA is None:
+        _EXTRA = {}
+        for source in ("ALL_VARS", "ALL_SECRETS"):
+            try:
+                data = json.loads(os.environ.get(source) or "{}")
+            except ValueError:
+                continue
+            if isinstance(data, dict):
+                _EXTRA.update({str(k).upper(): str(v) for k, v in data.items() if v is not None})
+    return _EXTRA
+
+
 def env(name, default=""):
-    return (os.environ.get(name) or default).strip()
+    return (os.environ.get(name) or _extra_settings().get(name.upper()) or default).strip()
 
 
 def parse_time(text):
@@ -362,11 +383,12 @@ def run_once():
 
 
 def get_targets():
-    """Server 1 = DISCORD_WEBHOOK_URL; servers 2 and 3 = DISCORD_WEBHOOK_URL_2 / _3.
-    DISCORD_PING_2 / _3 pick who to ping there; empty = same as DISCORD_PING; "none" = nobody."""
+    """Channel 1 = DISCORD_WEBHOOK_URL; channels 2-20 = DISCORD_WEBHOOK_URL_2 ... _20.
+    DISCORD_PING_n picks who to ping there; empty = same as DISCORD_PING; "none" = nobody."""
     base_ping = env("DISCORD_PING")
     targets = []
-    for key, suffix in (("1", ""), ("2", "_2"), ("3", "_3")):
+    for n in range(1, MAX_CHANNELS + 1):
+        key, suffix = str(n), ("" if n == 1 else f"_{n}")
         url = env("DISCORD_WEBHOOK_URL" + suffix)
         if not url:
             continue
