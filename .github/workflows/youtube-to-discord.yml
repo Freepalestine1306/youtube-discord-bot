@@ -35,10 +35,20 @@ jobs:
           DISCORD_PING_2: ${{ vars.DISCORD_PING_2 }}
           DISCORD_WEBHOOK_URL_3: ${{ secrets.DISCORD_WEBHOOK_URL_3 }}
           DISCORD_PING_3: ${{ vars.DISCORD_PING_3 }}
-          # Lets the bot find DISCORD_WEBHOOK_URL_4, _5 ... and DISCORD_PING_4, _5 ...
-          # on its own, so adding a channel only takes a new secret.
-          ALL_SECRETS: ${{ toJSON(secrets) }}
-          ALL_VARS: ${{ toJSON(vars) }}
+          DISCORD_WEBHOOK_URL_4: ${{ secrets.DISCORD_WEBHOOK_URL_4 }}
+          DISCORD_PING_4: ${{ vars.DISCORD_PING_4 }}
+          DISCORD_WEBHOOK_URL_5: ${{ secrets.DISCORD_WEBHOOK_URL_5 }}
+          DISCORD_PING_5: ${{ vars.DISCORD_PING_5 }}
+          DISCORD_WEBHOOK_URL_6: ${{ secrets.DISCORD_WEBHOOK_URL_6 }}
+          DISCORD_PING_6: ${{ vars.DISCORD_PING_6 }}
+          DISCORD_WEBHOOK_URL_7: ${{ secrets.DISCORD_WEBHOOK_URL_7 }}
+          DISCORD_PING_7: ${{ vars.DISCORD_PING_7 }}
+          DISCORD_WEBHOOK_URL_8: ${{ secrets.DISCORD_WEBHOOK_URL_8 }}
+          DISCORD_PING_8: ${{ vars.DISCORD_PING_8 }}
+          DISCORD_WEBHOOK_URL_9: ${{ secrets.DISCORD_WEBHOOK_URL_9 }}
+          DISCORD_PING_9: ${{ vars.DISCORD_PING_9 }}
+          DISCORD_WEBHOOK_URL_10: ${{ secrets.DISCORD_WEBHOOK_URL_10 }}
+          DISCORD_PING_10: ${{ vars.DISCORD_PING_10 }}
           MESSAGE_VIDEO: ${{ vars.MESSAGE_VIDEO }}
           MESSAGE_SHORT: ${{ vars.MESSAGE_SHORT }}
           BOT_NAME: ${{ vars.BOT_NAME }}
