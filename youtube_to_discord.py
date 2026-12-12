@@ -386,17 +386,40 @@ def get_targets():
     """Channel 1 = DISCORD_WEBHOOK_URL; channels 2-20 = DISCORD_WEBHOOK_URL_2 ... _20.
     DISCORD_PING_n picks who to ping there; empty = same as DISCORD_PING; "none" = nobody."""
     base_ping = env("DISCORD_PING")
+    file_pings = channel_file_pings()
     targets = []
     for n in range(1, MAX_CHANNELS + 1):
         key, suffix = str(n), ("" if n == 1 else f"_{n}")
         url = env("DISCORD_WEBHOOK_URL" + suffix)
         if not url:
             continue
-        ping = base_ping if key == "1" else env("DISCORD_PING" + suffix, base_ping)
+        # A GitHub variable wins, then channels.json, then DISCORD_PING.
+        if key == "1":
+            ping = base_ping or file_pings.get("1", "")
+        else:
+            ping = env("DISCORD_PING" + suffix) or file_pings.get(key) or base_ping
         if ping.lower() == "none":
             ping = ""
         targets.append({"key": key, "url": url, "ping": ping})
     return targets
+
+
+def channel_file_pings():
+    """Per-channel ping choices from channels.json in the repo, e.g.
+    {"ping": {"3": "none", "4": "@everyone"}}. Lets pings be set without GitHub variables."""
+    path = env("CHANNELS_FILE", "channels.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except FileNotFoundError:
+        return {}
+    except (ValueError, OSError) as e:
+        log(f"  Couldn't read {path} ({e}); ignoring it.")
+        return {}
+    pings = data.get("ping") if isinstance(data, dict) else None
+    if not isinstance(pings, dict):
+        return {}
+    return {str(k): str(v).strip() for k, v in pings.items() if v is not None and str(v).strip()}
 
 
 def post_new(target, seen_list, videos, now, max_age, bot_name, templates, state_path, state):
