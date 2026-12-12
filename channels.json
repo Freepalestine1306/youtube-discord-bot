@@ -1,7 +1,7 @@
 {
   "ping": {
-    "3": "Channel 3",
-    "4": "Channel 4",
-    "5": "Channel 5"
+    "3": "@everyone",
+    "4": "none",
+    "5": "none"
   }
 }
