@@ -3,5 +3,10 @@
     "3": "none",
     "4": "none",
     "5": "@everyone"
+  },
+  "rocket_league": {
+    "about": "Rocket League uploads go to #rocket-league-chit-chatting (secret DISCORD_WEBHOOK_URL_10) instead of #fortnite-chit-chatting (webhook 1580194739746111509). All other channels and uploads are unchanged.",
+    "webhook": "10",
+    "instead_of_webhook_id": "1580194739746111509"
   }
 }

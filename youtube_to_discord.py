@@ -26,6 +26,9 @@ Settings (environment variables):
   TEST_POST            optional  "true" = post the newest upload once, as a test
   STATE_FILE           optional  Where posted video IDs are kept (seen_videos.json)
   MAX_AGE_HOURS        optional  Never announce uploads older than this (48)
+  CHANNELS_FILE        optional  Per-channel settings file (channels.json): pings, and
+                                 "rocket_league", which sends Rocket League uploads to a
+                                 different webhook instead of one chosen channel
 
 Placeholders for the message templates: {ping} {channel} {title} {url}
 Type \\n in a template for a new line.
@@ -65,6 +68,7 @@ MAX_CHANNELS = 20       # DISCORD_WEBHOOK_URL plus _2 ... _20
 NS = {
     "a": "http://www.w3.org/2005/Atom",
     "yt": "http://www.youtube.com/xml/schemas/2015",
+    "media": "http://search.yahoo.com/mrss/",
 }
 
 
@@ -139,6 +143,8 @@ def parse_feed(xml_bytes):
             "title": (entry.findtext("a:title", default="", namespaces=NS) or "").strip(),
             "published": parse_time(entry.findtext("a:published", default="", namespaces=NS)),
             "channel": (entry.findtext("a:author/a:name", default="", namespaces=NS) or channel).strip(),
+            "description": (entry.findtext("media:group/media:description", default="",
+                                           namespaces=NS) or "").strip(),
         })
     return videos
 
@@ -177,6 +183,7 @@ def fetch_api(cid, key):
             "title": sn.get("title", "").strip(),
             "published": parse_time(cd.get("videoPublishedAt") or sn.get("publishedAt")),
             "channel": (sn.get("videoOwnerChannelTitle") or sn.get("channelTitle") or "").strip(),
+            "description": (sn.get("description") or "").strip(),
         })
     return videos
 
@@ -304,7 +311,26 @@ def save_state(path, state):
 
 # ---------------------------------------------------------------- main
 
-def announce(video, webhook, ping, bot_name, templates):
+def _letters(text):
+    return "".join(ch for ch in (text or "").lower() if ch.isalnum())
+
+
+def is_rocket_league(video):
+    """True when the upload is about Rocket League: "Rocket League" or #rocketleague
+    in the title, or in the description when the title doesn't say Fortnite."""
+    title = _letters(video.get("title"))
+    if "rocketleague" in title:
+        return True
+    if "fortnite" in title:
+        return False
+    return "rocketleague" in _letters(video.get("description"))
+
+
+def announce(video, target, bot_name, templates):
+    webhook, ping = target["url"], target["ping"]
+    if target.get("rocket_league_url") and is_rocket_league(video):
+        webhook = target["rocket_league_url"]
+        log("  Rocket League upload: posting it in the Rocket League channel instead.")
     short = is_short(video["id"])
     url = (SHORTS_URL if short else WATCH_URL).format(vid=video["id"])
     text = render(templates["short" if short else "video"], ping=ping,
@@ -352,7 +378,7 @@ def run_once():
         results = []
         for t in targets:
             log(f" Server {t['key']}:")
-            results.append(announce(newest, t["url"], t["ping"], bot_name, templates))
+            results.append(announce(newest, t, bot_name, templates))
         return 0 if all(results) else 1
 
     state = load_state(state_path)
@@ -386,10 +412,14 @@ def get_targets():
     """Channel 1 = DISCORD_WEBHOOK_URL; channels 2-20 = DISCORD_WEBHOOK_URL_2 ... _20.
     DISCORD_PING_n picks who to ping there; empty = same as DISCORD_PING; "none" = nobody."""
     base_ping = env("DISCORD_PING")
-    file_pings = channel_file_pings()
+    settings = channel_file()
+    file_pings = channel_file_pings(settings)
+    rocket = rocket_league_route(settings)
     targets = []
     for n in range(1, MAX_CHANNELS + 1):
         key, suffix = str(n), ("" if n == 1 else f"_{n}")
+        if rocket and key == rocket["slot"]:
+            continue  # the Rocket League webhook only gets Rocket League uploads (see below)
         url = env("DISCORD_WEBHOOK_URL" + suffix)
         if not url:
             continue
@@ -400,13 +430,26 @@ def get_targets():
             ping = env("DISCORD_PING" + suffix) or file_pings.get(key) or base_ping
         if ping.lower() == "none":
             ping = ""
-        targets.append({"key": key, "url": url, "ping": ping})
+        target = {"key": key, "url": url, "ping": ping}
+        if rocket and webhook_id(url) == rocket["instead_of"]:
+            target["rocket_league_url"] = rocket["url"]
+        targets.append(target)
+    if rocket and not any("rocket_league_url" in t for t in targets):
+        log("  Note: no channel's webhook matches rocket_league.instead_of_webhook_id in "
+            "channels.json, so Rocket League uploads go everywhere as usual.")
     return targets
 
 
-def channel_file_pings():
-    """Per-channel ping choices from channels.json in the repo, e.g.
-    {"ping": {"3": "none", "4": "@everyone"}}. Lets pings be set without GitHub variables."""
+def webhook_id(url):
+    """The number in https://discord.com/api/webhooks/<id>/<token>."""
+    parts = urllib.parse.urlsplit(url or "").path.strip("/").split("/")
+    if "webhooks" in parts and parts.index("webhooks") + 1 < len(parts):
+        return parts[parts.index("webhooks") + 1]
+    return ""
+
+
+def channel_file():
+    """Settings from channels.json in the repo (pings and the Rocket League swap)."""
     path = env("CHANNELS_FILE", "channels.json")
     try:
         with open(path, encoding="utf-8") as f:
@@ -416,10 +459,34 @@ def channel_file_pings():
     except (ValueError, OSError) as e:
         log(f"  Couldn't read {path} ({e}); ignoring it.")
         return {}
-    pings = data.get("ping") if isinstance(data, dict) else None
+    return data if isinstance(data, dict) else {}
+
+
+def channel_file_pings(settings):
+    """Per-channel ping choices, e.g. {"ping": {"3": "none", "4": "@everyone"}}.
+    Lets pings be set without GitHub variables."""
+    pings = settings.get("ping")
     if not isinstance(pings, dict):
         return {}
     return {str(k): str(v).strip() for k, v in pings.items() if v is not None and str(v).strip()}
+
+
+def rocket_league_route(settings):
+    """channels.json "rocket_league": Rocket League uploads go to the webhook in slot
+    "webhook" (secret DISCORD_WEBHOOK_URL_<n>) instead of the channel whose webhook ID is
+    "instead_of_webhook_id". Every other channel, and every other upload, is unchanged.
+    Returns None when it isn't set up (no secret yet), so the bot works as before."""
+    rl = settings.get("rocket_league")
+    if not isinstance(rl, dict):
+        return None
+    slot = str(rl.get("webhook", "")).strip()
+    instead_of = str(rl.get("instead_of_webhook_id", "")).strip()
+    if not slot.isdigit() or not instead_of or slot == "1":
+        return None
+    url = env("DISCORD_WEBHOOK_URL_" + slot)
+    if not url:
+        return None
+    return {"slot": slot, "url": url, "instead_of": instead_of}
 
 
 def post_new(target, seen_list, videos, now, max_age, bot_name, templates, state_path, state):
@@ -442,7 +509,7 @@ def post_new(target, seen_list, videos, now, max_age, bot_name, templates, state
             log(f"  Skipping old video (published {video['published']:%Y-%m-%d}): {video['title']}")
             seen_list.append(video["id"])
             continue
-        if announce(video, target["url"], target["ping"], bot_name, templates):
+        if announce(video, target, bot_name, templates):
             seen_list.append(video["id"])
             save_state(state_path, state)  # save after each post so nothing is posted twice
         else:

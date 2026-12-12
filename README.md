@@ -79,6 +79,15 @@ Add these in the same **Settings → Secrets and variables → Actions** page.
 | `BOT_NAME` | Variable | Name shown on the posts (otherwise the webhook's name). |
 | `YOUTUBE_API_KEY` | Secret | Makes the bot more reliable (see below). |
 
+### Rocket League uploads (channels.json)
+
+The `rocket_league` part of `channels.json` sends Rocket League uploads to #rocket-league-chit-chatting **instead of** #fortnite-chit-chatting. Every other channel still gets every upload, as before.
+
+* An upload counts as Rocket League when its title says "Rocket League" or `#rocketleague` (or the description does, as long as the title doesn't say Fortnite).
+* The Rocket League channel's webhook link goes in the secret `DISCORD_WEBHOOK_URL_10`. That slot is only used for Rocket League uploads.
+* `instead_of_webhook_id` is the number in #fortnite-chit-chatting's webhook link (`.../webhooks/<number>/...`). If you ever make a new webhook there, put its number here.
+* Until the secret is added, nothing changes.
+
 **Message placeholders:** `{ping}` `{channel}` `{title}` `{url}`. Type `\n` for a new line.
 Example: `{ping} 🔥 {channel} dropped a new video: {title}\n{url}`
 
