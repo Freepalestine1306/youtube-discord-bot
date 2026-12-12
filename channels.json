@@ -2,6 +2,6 @@
   "ping": {
     "3": "@everyone",
     "4": "none",
-    "5": "none"
+    "5": "@everyone"
   }
 }
