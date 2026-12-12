@@ -284,8 +284,11 @@ def load_state(path):
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
         targets = data.get("targets") if isinstance(data.get("targets"), dict) else {}
-        return {"initialized": bool(data.get("initialized")), "seen": list(data.get("seen", [])),
-                "targets": {str(k): list(v) for k, v in targets.items()}}
+        state = {"initialized": bool(data.get("initialized")), "seen": list(data.get("seen", [])),
+                 "targets": {str(k): list(v) for k, v in targets.items()}}
+        if data.get("rocket_league_test"):
+            state["rocket_league_test"] = str(data["rocket_league_test"])
+        return state
     except FileNotFoundError:
         return {"initialized": False, "seen": [], "targets": {}}
     except (ValueError, OSError) as e:
@@ -302,6 +305,8 @@ def save_state(path, state):
     out = {"initialized": state["initialized"], "seen": state["seen"]}
     if targets:  # only written once there is a second server, so one-server files stay as before
         out["targets"] = targets
+    if state.get("rocket_league_test"):
+        out["rocket_league_test"] = state["rocket_league_test"]
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(out, f, indent=2)
@@ -398,6 +403,7 @@ def run_once():
             state["targets"][t["key"]] = list(state["seen"])
             log(f"Server {t['key']} is new: it will get every upload from now on (no old videos).")
     save_state(state_path, state)
+    rocket_league_test(targets, bot_name, state, state_path)
 
     now = datetime.now(timezone.utc)
     failed = False
@@ -434,10 +440,39 @@ def get_targets():
         if rocket and webhook_id(url) == rocket["instead_of"]:
             target["rocket_league_url"] = rocket["url"]
         targets.append(target)
-    if rocket and not any("rocket_league_url" in t for t in targets):
+    swapped = [t["key"] for t in targets if "rocket_league_url" in t]
+    if rocket and not swapped:
         log("  Note: no channel's webhook matches rocket_league.instead_of_webhook_id in "
             "channels.json, so Rocket League uploads go everywhere as usual.")
+    elif swapped:
+        log(f"Rocket League uploads: server {', '.join(swapped)} gets them in the "
+            "Rocket League channel instead.")
     return targets
+
+
+ROCKET_LEAGUE_TEST_MESSAGE = ("🚗 From now on, new **YouPepsi** Rocket League videos "
+                              "will be posted here!")
+
+
+def rocket_league_test(targets, bot_name, state, state_path):
+    """channels.json "rocket_league": {"test": "<label>"} posts one message in the Rocket
+    League channel only, once per label (remembered in seen_videos.json), to check the
+    webhook works without posting anything in the other channels."""
+    settings = channel_file()
+    rl = settings.get("rocket_league") if isinstance(settings.get("rocket_league"), dict) else {}
+    label = str(rl.get("test", "")).strip()
+    if not label or state.get("rocket_league_test") == label:
+        return
+    route = rocket_league_route(settings)
+    if not route or not any("rocket_league_url" in t for t in targets):
+        log("Rocket League test: not set up yet (secret missing or webhook ID not matched).")
+        return
+    if post_discord(route["url"], ROCKET_LEAGUE_TEST_MESSAGE, username=bot_name):
+        state["rocket_league_test"] = label
+        save_state(state_path, state)
+        log("Rocket League test: message posted in the Rocket League channel.")
+    else:
+        log("Rocket League test: Discord refused the message; check DISCORD_WEBHOOK_URL_10.")
 
 
 def webhook_id(url):
