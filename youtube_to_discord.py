@@ -288,6 +288,8 @@ def load_state(path):
                  "targets": {str(k): list(v) for k, v in targets.items()}}
         if data.get("rocket_league_test"):
             state["rocket_league_test"] = str(data["rocket_league_test"])
+        if data.get("channel_test"):
+            state["channel_test"] = str(data["channel_test"])
         return state
     except FileNotFoundError:
         return {"initialized": False, "seen": [], "targets": {}}
@@ -307,6 +309,8 @@ def save_state(path, state):
         out["targets"] = targets
     if state.get("rocket_league_test"):
         out["rocket_league_test"] = state["rocket_league_test"]
+    if state.get("channel_test"):
+        out["channel_test"] = state["channel_test"]
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(out, f, indent=2)
@@ -404,6 +408,7 @@ def run_once():
             log(f"Server {t['key']} is new: it will get every upload from now on (no old videos).")
     save_state(state_path, state)
     rocket_league_test(targets, bot_name, state, state_path)
+    channel_test(targets, videos, bot_name, templates, state, state_path)
 
     now = datetime.now(timezone.utc)
     failed = False
@@ -474,6 +479,28 @@ def rocket_league_test(targets, bot_name, state, state_path):
         log("Rocket League test: message posted in the Rocket League channel.")
     else:
         log("Rocket League test: Discord refused the message; check DISCORD_WEBHOOK_URL_10.")
+
+
+def channel_test(targets, videos, bot_name, templates, state, state_path):
+    """channels.json "test": {"label": "<label>", "channels": ["1"]} re-posts the newest
+    upload once per label, only in those channels and with their usual ping, so a
+    channel's settings can be checked without posting anywhere else."""
+    test = channel_file().get("test")
+    if not isinstance(test, dict):
+        return
+    label = str(test.get("label", "")).strip()
+    keys = {str(k) for k in test.get("channels", []) if str(k).strip()}
+    if not label or not keys or not videos or state.get("channel_test") == label:
+        return
+    newest = max(videos, key=lambda v: v["published"] or datetime.min.replace(tzinfo=timezone.utc))
+    chosen = [t for t in targets if t["key"] in keys]
+    ok = all(announce(newest, t, bot_name, templates) for t in chosen) if chosen else False
+    if ok:
+        state["channel_test"] = label
+        save_state(state_path, state)
+        log(f"Channel test: posted the newest upload in channel(s) {', '.join(sorted(keys))}.")
+    else:
+        log("Channel test: not posted (channel not set up, or Discord refused); will try again.")
 
 
 def webhook_id(url):
