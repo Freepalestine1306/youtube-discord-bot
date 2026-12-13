@@ -429,9 +429,10 @@ def get_targets():
         url = env("DISCORD_WEBHOOK_URL" + suffix)
         if not url:
             continue
-        # A GitHub variable wins, then channels.json, then DISCORD_PING.
+        # A GitHub variable wins, then channels.json, then DISCORD_PING. Channel 1 is the
+        # exception: DISCORD_PING is also everyone's default, so channels.json wins there.
         if key == "1":
-            ping = base_ping or file_pings.get("1", "")
+            ping = file_pings.get("1") or base_ping
         else:
             ping = env("DISCORD_PING" + suffix) or file_pings.get(key) or base_ping
         if ping.lower() == "none":
