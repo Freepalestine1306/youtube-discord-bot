@@ -100,7 +100,7 @@ Each role is written as `<@&ROLE_ID>`. To get a role's ID, turn on Developer Mod
 
 ### No ping in a channel by its webhook (channels.json)
 
-`ping_by_webhook` sets the ping for a channel by its webhook ID, the number in `.../api/webhooks/<ID>/...` (never the secret part after it). It wins over every other ping setting. #general in the Youpepsi server (`1579835914782515200`) is set to `none`.
+`ping_by_webhook` sets the ping for a channel by its webhook ID, the number in `.../api/webhooks/<ID>/...` (never the secret part after it). It wins over every other ping setting. #general in the Youpepsi server (`1579835914782515200`) pings **@Upload Pings** on every upload.
 
 **Message placeholders:** `{ping}` `{channel}` `{title}` `{url}`. Type `\n` for a new line.
 Example: `{ping} 🔥 {channel} dropped a new video: {title}\n{url}`

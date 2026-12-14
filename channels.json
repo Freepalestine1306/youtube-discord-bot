@@ -18,7 +18,7 @@
     "everything": "<@&1581355376346013716>"
   },
   "ping_by_webhook": {
-    "about": "Pings set by webhook ID (the number in .../api/webhooks/<ID>/...), whatever the channel's number is. 1579835914782515200 = #general in the Youpepsi server.",
-    "1579835914782515200": "none"
+    "about": "Pings set by webhook ID (the number in .../api/webhooks/<ID>/...), whatever the channel's number is. 1579835914782515200 = #general in the Youpepsi server: pings @Upload Pings on every upload.",
+    "1579835914782515200": "<@&1581355376346013716>"
   }
 }
