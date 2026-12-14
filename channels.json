@@ -20,11 +20,5 @@
   "ping_by_webhook": {
     "about": "Pings set by webhook ID (the number in .../api/webhooks/<ID>/...), whatever the channel's number is. 1579835914782515200 = #general in the Youpepsi server.",
     "1579835914782515200": "none"
-  },
-  "test": {
-    "label": "general-no-ping-2026-12-14",
-    "channels": [
-      "2"
-    ]
   }
 }
