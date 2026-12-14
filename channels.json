@@ -16,5 +16,9 @@
     "fortnite": "<@&1581355229427798058>",
     "rocket_league": "<@&1581355308113203200>",
     "everything": "<@&1581355376346013716>"
+  },
+  "ping_by_webhook": {
+    "about": "Pings set by webhook ID (the number in .../api/webhooks/<ID>/...), whatever the channel's number is. 1579835914782515200 = #general in the Youpepsi server.",
+    "1579835914782515200": "none"
   }
 }

@@ -452,6 +452,7 @@ def get_targets():
     file_pings = channel_file_pings(settings)
     rocket = rocket_league_route(settings)
     roles = role_pings_settings(settings)
+    by_webhook = webhook_pings(settings)
     targets = []
     for n in range(1, MAX_CHANNELS + 1):
         key, suffix = str(n), ("" if n == 1 else f"_{n}")
@@ -468,6 +469,9 @@ def get_targets():
             ping = env("DISCORD_PING" + suffix) or file_pings.get(key) or base_ping
         if ping.lower() == "none":
             ping = ""
+        if webhook_id(url) in by_webhook:
+            ping = by_webhook[webhook_id(url)]
+            ping = "" if ping.lower() == "none" else ping
         target = {"key": key, "url": url, "ping": ping}
         if rocket and webhook_id(url) == rocket["instead_of"]:
             target["rocket_league_url"] = rocket["url"]
@@ -564,6 +568,17 @@ def channel_file_pings(settings):
     if not isinstance(pings, dict):
         return {}
     return {str(k): str(v).strip() for k, v in pings.items() if v is not None and str(v).strip()}
+
+
+def webhook_pings(settings):
+    """channels.json "ping_by_webhook": {"<webhook ID>": "none" or a ping}. The webhook ID
+    is the number in .../api/webhooks/<ID>/... (not the secret part), so this finds the
+    right channel whatever number its secret has. Wins over every other ping setting."""
+    pings = settings.get("ping_by_webhook")
+    if not isinstance(pings, dict):
+        return {}
+    return {str(k).strip(): str(v).strip() for k, v in pings.items()
+            if str(k).strip().isdigit() and v is not None and str(v).strip()}
 
 
 ROLE_MENTION = re.compile(r"^<@&\d{5,25}>$")
