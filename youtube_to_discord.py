@@ -40,6 +40,7 @@ Keep running (PC):   python3 youtube_to_discord.py --loop 10     (checks every 1
 import functools
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -335,8 +336,32 @@ def is_rocket_league(video):
     return "rocketleague" in _letters(video.get("description"))
 
 
+def is_fortnite(video):
+    """True when the upload is about Fortnite (title, or description if the title
+    names no game). Rocket League wins if both are mentioned."""
+    if is_rocket_league(video):
+        return False
+    if "fortnite" in _letters(video.get("title")):
+        return True
+    return "fortnite" in _letters(video.get("description"))
+
+
+def role_ping(video, roles):
+    """channels.json "role_pings": the game's role (Fortnite or Rocket League) plus the
+    "everything" role (Upload Pings). Uploads about another game ping only "everything"."""
+    parts = []
+    if is_rocket_league(video):
+        parts.append(roles.get("rocket_league", ""))
+    elif is_fortnite(video):
+        parts.append(roles.get("fortnite", ""))
+    parts.append(roles.get("everything", ""))
+    return " ".join(p for p in parts if p)
+
+
 def announce(video, target, bot_name, templates):
     webhook, ping = target["url"], target["ping"]
+    if target.get("role_pings"):
+        ping = role_ping(video, target["role_pings"])
     if target.get("rocket_league_url") and is_rocket_league(video):
         webhook = target["rocket_league_url"]
         log("  Rocket League upload: posting it in the Rocket League channel instead.")
@@ -426,6 +451,7 @@ def get_targets():
     settings = channel_file()
     file_pings = channel_file_pings(settings)
     rocket = rocket_league_route(settings)
+    roles = role_pings_settings(settings)
     targets = []
     for n in range(1, MAX_CHANNELS + 1):
         key, suffix = str(n), ("" if n == 1 else f"_{n}")
@@ -445,6 +471,8 @@ def get_targets():
         target = {"key": key, "url": url, "ping": ping}
         if rocket and webhook_id(url) == rocket["instead_of"]:
             target["rocket_league_url"] = rocket["url"]
+        if roles and key == roles["channel"]:
+            target["role_pings"] = roles
         targets.append(target)
     swapped = [t["key"] for t in targets if "rocket_league_url" in t]
     if rocket and not swapped:
@@ -453,6 +481,10 @@ def get_targets():
     elif swapped:
         log(f"Rocket League uploads: server {', '.join(swapped)} gets them in the "
             "Rocket League channel instead.")
+    pinged = [t["key"] for t in targets if "role_pings" in t]
+    if pinged:
+        log(f"Role pings: server {', '.join(pinged)} pings the game's role and Upload Pings "
+            "instead of its usual ping.")
     return targets
 
 
@@ -532,6 +564,25 @@ def channel_file_pings(settings):
     if not isinstance(pings, dict):
         return {}
     return {str(k): str(v).strip() for k, v in pings.items() if v is not None and str(v).strip()}
+
+
+ROLE_MENTION = re.compile(r"^<@&\d{5,25}>$")
+
+
+def role_pings_settings(settings):
+    """channels.json "role_pings": {"channel": "5", "fortnite": "<@&ID>",
+    "rocket_league": "<@&ID>", "everything": "<@&ID>"}. In that channel (and, for
+    Rocket League uploads, the Rocket League channel it swaps to) the upload pings
+    these roles instead of the channel's normal ping. Returns None if not set up."""
+    rp = settings.get("role_pings")
+    if not isinstance(rp, dict):
+        return None
+    channel = str(rp.get("channel", "")).strip()
+    roles = {k: str(rp.get(k, "")).strip() for k in ("fortnite", "rocket_league", "everything")}
+    roles = {k: v for k, v in roles.items() if ROLE_MENTION.match(v)}
+    if not channel.isdigit() or not roles:
+        return None
+    return {"channel": channel, **roles}
 
 
 def rocket_league_route(settings):

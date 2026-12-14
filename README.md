@@ -88,6 +88,16 @@ The `rocket_league` part of `channels.json` sends Rocket League uploads to #rock
 * `instead_of_webhook_id` is the number in #fortnite-chit-chatting's webhook link (`.../webhooks/<number>/...`). If you ever make a new webhook there, put its number here.
 * Until the secret is added, nothing changes.
 
+### Role pings (channels.json)
+
+The `role_pings` part of `channels.json` makes #fortnite-chit-chatting (channel 5) ping roles instead of @everyone. The same goes for Rocket League uploads, which go to #rocket-league-chit-chatting:
+
+* Fortnite uploads ping **@Fortnite** and **@Upload Pings**.
+* Rocket League uploads ping **@Rocket League** and **@Upload Pings**.
+* Uploads about anything else ping only **@Upload Pings**.
+
+Each role is written as `<@&ROLE_ID>`. To get a role's ID, turn on Developer Mode in Discord, then go to Server Settings → Roles → ⋯ → Copy Role ID.
+
 **Message placeholders:** `{ping}` `{channel}` `{title}` `{url}`. Type `\n` for a new line.
 Example: `{ping} 🔥 {channel} dropped a new video: {title}\n{url}`
 

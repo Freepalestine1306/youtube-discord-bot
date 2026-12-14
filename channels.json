@@ -3,11 +3,18 @@
     "1": "none",
     "3": "none",
     "4": "none",
-    "5": "@everyone"
+    "5": "none"
   },
   "rocket_league": {
     "about": "Rocket League uploads go to #rocket-league-chit-chatting (secret DISCORD_WEBHOOK_URL_10) instead of #fortnite-chit-chatting (webhook 1580194739746111509). All other channels and uploads are unchanged.",
     "webhook": "10",
     "instead_of_webhook_id": "1580194739746111509"
+  },
+  "role_pings": {
+    "about": "Channel 5 (#fortnite-chit-chatting) and Rocket League uploads in #rocket-league-chit-chatting ping roles instead of @everyone: Fortnite uploads ping Fortnite + Upload Pings, Rocket League uploads ping Rocket League + Upload Pings, other uploads ping only Upload Pings.",
+    "channel": "5",
+    "fortnite": "<@&1581355229427798058>",
+    "rocket_league": "<@&1581355308113203200>",
+    "everything": "<@&1581355376346013716>"
   }
 }
