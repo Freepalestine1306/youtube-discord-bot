@@ -102,6 +102,10 @@ Each role is written as `<@&ROLE_ID>`. To get a role's ID, turn on Developer Mod
 
 `ping_by_webhook` sets the ping for a channel by its webhook ID, the number in `.../api/webhooks/<ID>/...` (never the secret part after it). It wins over every other ping setting. #general in the Youpepsi server (`1579835914782515200`) pings **@Upload Pings** on every upload.
 
+### Upload Pings in every Youpepsi channel (channels.json)
+
+`server_ping` makes every channel in the Youpepsi server ping **@Upload Pings** on every upload. Channel 1 is left out (`except`). Each run, the bot reads each webhook's own info to see which server it belongs to (it doesn't post anything to do this), so channels in other servers keep their own ping. `ping_by_webhook` still wins, and `role_pings` still adds the game's role in the game channels.
+
 **Message placeholders:** `{ping}` `{channel}` `{title}` `{url}`. Type `\n` for a new line.
 Example: `{ping} 🔥 {channel} dropped a new video: {title}\n{url}`
 

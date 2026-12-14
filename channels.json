@@ -20,5 +20,13 @@
   "ping_by_webhook": {
     "about": "Pings set by webhook ID (the number in .../api/webhooks/<ID>/...), whatever the channel's number is. 1579835914782515200 = #general in the Youpepsi server: pings @Upload Pings on every upload.",
     "1579835914782515200": "<@&1581355376346013716>"
+  },
+  "server_ping": {
+    "about": "Every channel in the Youpepsi server (1579828892078833676) pings @Upload Pings on every upload, except channel 1. In #fortnite-chit-chatting / #rocket-league-chit-chatting the game's role is pinged too (role_pings).",
+    "server": "1579828892078833676",
+    "ping": "<@&1581355376346013716>",
+    "except": [
+      "1"
+    ]
   }
 }

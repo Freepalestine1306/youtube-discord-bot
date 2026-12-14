@@ -453,6 +453,7 @@ def get_targets():
     rocket = rocket_league_route(settings)
     roles = role_pings_settings(settings)
     by_webhook = webhook_pings(settings)
+    server_ping = server_ping_settings(settings)
     targets = []
     for n in range(1, MAX_CHANNELS + 1):
         key, suffix = str(n), ("" if n == 1 else f"_{n}")
@@ -469,6 +470,10 @@ def get_targets():
             ping = env("DISCORD_PING" + suffix) or file_pings.get(key) or base_ping
         if ping.lower() == "none":
             ping = ""
+        if server_ping and key not in server_ping["except"] and webhook_id(url) not in by_webhook:
+            if webhook_server(url) == server_ping["server"]:
+                ping = server_ping["ping"]
+                log(f"Server {key} is in Discord server {server_ping['server']}: pings {ping}.")
         if webhook_id(url) in by_webhook:
             ping = by_webhook[webhook_id(url)]
             ping = "" if ping.lower() == "none" else ping
@@ -568,6 +573,34 @@ def channel_file_pings(settings):
     if not isinstance(pings, dict):
         return {}
     return {str(k): str(v).strip() for k, v in pings.items() if v is not None and str(v).strip()}
+
+
+def server_ping_settings(settings):
+    """channels.json "server_ping": {"server": "<Discord server ID>", "ping": "<@&ROLE_ID>",
+    "except": ["1"]}. Every channel whose webhook is in that server pings this role,
+    except the listed channel numbers. ping_by_webhook still wins, and role_pings
+    still adds the game's role in its channel."""
+    sp = settings.get("server_ping")
+    if not isinstance(sp, dict):
+        return None
+    server = str(sp.get("server", "")).strip()
+    ping = str(sp.get("ping", "")).strip()
+    if not server.isdigit() or not ping:
+        return None
+    return {"server": server, "ping": ping,
+            "except": {str(k).strip() for k in sp.get("except", []) if str(k).strip()}}
+
+
+@functools.lru_cache(maxsize=None)
+def webhook_server(url):
+    """The Discord server (guild) ID a webhook belongs to. Reads the webhook's own info
+    with a GET; posts nothing. Empty string if it can't be read."""
+    def get():
+        req = urllib.request.Request(url, headers={"User-Agent": BOT_UA})
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    data = with_retries(get, f"Reading webhook {webhook_id(url)}", tries=2, wait=3)
+    return str(data.get("guild_id") or "") if isinstance(data, dict) else ""
 
 
 def webhook_pings(settings):
