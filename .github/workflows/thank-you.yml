@@ -1,0 +1,53 @@
+name: Thank You posts
+
+# Runs right after your "YouTube to Discord" bot finishes (every 5 minutes),
+# so you don't need another cron-job.org job. You can also run it by hand.
+on:
+  workflow_run:
+    workflows: ["YouTube to Discord"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      test_post:
+        description: "Send a test message to #thank-you now"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write   # to save thank_you_state.json back to the repo
+
+concurrency:
+  group: thank-you-posts
+  cancel-in-progress: false
+
+jobs:
+  thank-you:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check for new subscribers and likes
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          YOUTUBE_CHANNEL_ID: ${{ vars.YOUTUBE_CHANNEL_ID || 'UCMB0rNB-cWiAVPh0nRmGwFQ' }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.THANK_YOU_WEBHOOK_URL }}
+          MESSAGE_SUB: ${{ vars.THANK_YOU_MESSAGE_SUB }}
+          MESSAGE_LIKE: ${{ vars.THANK_YOU_MESSAGE_LIKE }}
+          BOT_NAME: ${{ vars.THANK_YOU_BOT_NAME }}
+          TEST_POST: ${{ inputs.test_post }}
+        run: python3 thank_you_bot.py
+
+      - name: Remember the counts
+        if: always()
+        run: |
+          if [ -n "$(git status --porcelain -- thank_you_state.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add thank_you_state.json
+            git commit -m "Update thank-you counts"
+            for i in 1 2 3; do
+              git pull --rebase --quiet && git push && break
+              sleep 5
+            done
+          fi
