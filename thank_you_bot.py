@@ -17,13 +17,19 @@ Optional:
   MESSAGE_SUB    your own text for new subscribers
   MESSAGE_LIKE   your own text for new likes
   BOT_NAME       name shown on the posts
+  PICTURE        "big" (default), "small" or "none": the picture on each post
   TEST_POST      "true" = send a test message now, change nothing
+
+Pictures: put thank_you_sub.png and thank_you_like.png in the main folder of
+the repo. The bot shows them on its posts (the repo must be public). If a
+picture is missing, that post just goes without one.
 
 Placeholders you can use in MESSAGE_SUB:
   {new} {s} {total} {channel}
 Placeholders you can use in MESSAGE_LIKE:
-  {new} {s} {likes} {title} {url} {channel}
-({s} becomes "s" when the number is more than 1. Type \\n for a new line.)
+  {new} {s} {likes} {video} {title} {url} {channel}
+({video} is the video's title as a link. {s} becomes "s" when the number is
+more than 1. Type \\n for a new line.)
 
 Standard library only, so there is nothing to install.
 """
@@ -41,7 +47,12 @@ API_BASE = os.environ.get("YOUTUBE_API_BASE", "https://www.googleapis.com/youtub
 STATE_FILE = os.environ.get("STATE_FILE", "thank_you_state.json")
 
 DEFAULT_SUB = "🎉 +{new} new subscriber{s}! {channel} is now at **{total}** subscribers. Thank you! ❤️"
-DEFAULT_LIKE = "👍 +{new} like{s} on **{title}**! Now at {likes} likes. Thank you! 🙏\n<{url}>"
+DEFAULT_LIKE = "👍 +{new} like{s} on **{video}**! Now at {likes} likes. Thank you! 🙏"
+
+SUB_PICTURE = "thank_you_sub.png"
+LIKE_PICTURE = "thank_you_like.png"
+SUB_COLOR = 0x16AAFA
+LIKE_COLOR = 0x43C6FD
 
 # A video that YouTube shows us for the first time counts its likes from 0
 # if it was published within this many hours (so likes on a brand-new upload
@@ -73,9 +84,24 @@ def fill(template, **values):
 
 
 def escape_markdown(text):
-    for ch in ("\\", "*", "_", "~", "`", "|", ">"):
+    for ch in ("\\", "*", "_", "~", "`", "|", ">", "[", "]"):
         text = text.replace(ch, "\\" + ch)
     return text
+
+
+def picture_url(filename):
+    """Public link to a picture in this GitHub repo, or None if it isn't there."""
+    repo = env("GITHUB_REPOSITORY")
+    if not repo or not os.path.exists(filename):
+        return None
+    branch = env("GITHUB_REF_NAME", "main")
+    base = env("PICTURE_BASE_URL", f"https://raw.githubusercontent.com/{repo}/{branch}/")
+    return base + urllib.parse.quote(filename)
+
+
+def video_link(title, url, as_embed):
+    # In a normal message, <...> stops Discord from adding a big video preview.
+    return f"[{title}]({url})" if as_embed else f"[{title}](<{url}>)"
 
 
 # ---------------------------------------------------------------- YouTube
@@ -159,8 +185,19 @@ def is_recent(published, hours=NEW_VIDEO_HOURS):
 
 # ---------------------------------------------------------------- Discord
 
-def post_discord(webhook, content, bot_name=""):
+def make_embed(text, color, picture=None, size="big"):
+    embed = {"description": text, "color": color}
+    if picture and size == "big":
+        embed["image"] = {"url": picture}
+    elif picture and size == "small":
+        embed["thumbnail"] = {"url": picture}
+    return embed
+
+
+def post_discord(webhook, content, bot_name="", embeds=None):
     payload = {"content": content, "allowed_mentions": {"parse": []}}
+    if embeds:
+        payload["embeds"] = embeds
     if bot_name:
         payload["username"] = bot_name
     body = json.dumps(payload).encode("utf-8")
@@ -237,6 +274,16 @@ def main():
     sub_template = env("MESSAGE_SUB", DEFAULT_SUB)
     like_template = env("MESSAGE_LIKE", DEFAULT_LIKE)
     test_post = env("TEST_POST").lower() == "true"
+    size = env("PICTURE", "big").lower()
+    if size not in ("big", "small", "none"):
+        size = "big"
+    sub_pic = like_pic = None
+    if size != "none":
+        sub_pic, like_pic = picture_url(SUB_PICTURE), picture_url(LIKE_PICTURE)
+        for name, url in ((SUB_PICTURE, sub_pic), (LIKE_PICTURE, like_pic)):
+            if not url:
+                log(f"No picture called {name} in the repo, so those posts go without one.")
+    as_embed = size != "none"
 
     missing = [n for n, v in (("YOUTUBE_API_KEY", api_key),
                               ("YOUTUBE_CHANNEL_ID", channel_id),
@@ -260,7 +307,13 @@ def main():
     if test_post:
         subs = channel["subscribers"]
         text = f"✅ The thank-you bot is connected! {name} has **{subs if subs is not None else 'hidden'}** subscribers right now."
-        ok = post_discord(webhook, text, bot_name)
+        embeds = None
+        if as_embed:
+            embeds = [
+                make_embed("This is how a new subscriber will look 🎉", SUB_COLOR, sub_pic, size),
+                make_embed("This is how new likes will look 👍", LIKE_COLOR, like_pic, size),
+            ]
+        ok = post_discord(webhook, text, bot_name, embeds)
         log("Test message sent." if ok else "Test message failed.")
         return 0 if ok else 1
 
@@ -284,7 +337,11 @@ def main():
             gained = subs - old_subs
             text = fill(sub_template, new=gained, s="" if gained == 1 else "s", total=subs, channel=name)
             log(f"+{gained} subscriber(s), now {subs}.")
-            if post_discord(webhook, text, bot_name):
+            if as_embed:
+                sent = post_discord(webhook, "", bot_name, [make_embed(text, SUB_COLOR, sub_pic, size)])
+            else:
+                sent = post_discord(webhook, text, bot_name)
+            if sent:
                 new_state["subscribers"] = subs
             else:
                 failed = True
@@ -306,12 +363,17 @@ def main():
         if gained > 0:
             lines.append(fill(
                 like_template, new=gained, s="" if gained == 1 else "s", likes=v["likes"],
+                video=video_link(escape_markdown(v["title"]), f"https://youtu.be/{vid}", as_embed),
                 title=escape_markdown(v["title"]), url=f"https://youtu.be/{vid}", channel=name,
             ))
             log(f"+{gained} like(s) on {v['title']!r}, now {v['likes']}.")
 
     messages = chunk_lines(lines)[:MAX_MESSAGES]
-    likes_ok = all(post_discord(webhook, m, bot_name) for m in messages)
+    if as_embed:
+        likes_ok = all(post_discord(webhook, "", bot_name, [make_embed(m, LIKE_COLOR, like_pic, size)])
+                       for m in messages)
+    else:
+        likes_ok = all(post_discord(webhook, m, bot_name) for m in messages)
     if likes_ok:
         # keep only videos that still exist, so the file stays small
         new_state["likes"] = {vid: like_updates[vid] for vid in like_updates}
