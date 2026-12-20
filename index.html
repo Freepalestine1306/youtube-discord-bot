@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YouPepsi live sub count</title>
+<meta name="description" content="YouPepsi's subscriber count, live, with rolling numbers.">
+<meta property="og:title" content="YouPepsi live sub count">
+<meta property="og:description" content="Watch YouPepsi's subscriber count go up live.">
+<meta name="theme-color" content="#16AAFA">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@700;800&display=swap" rel="stylesheet">
+<style>
+:root{--blue:#16AAFA;--deep:#0A7CC4;--light:#43C6FD;--ice:#C8EEFF;--gold:#FFD84A}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--blue);color:#fff;font-family:Nunito,system-ui,sans-serif;overflow:hidden;display:grid;place-items:center}
+body.idle{cursor:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.ring{position:fixed;width:min(92vw,150vh);aspect-ratio:1;border-radius:50%;border:max(10px,1.6vmin) solid rgba(255,255,255,.18);left:50%;top:50%;translate:-50% -50%;pointer-events:none}
+.spark{position:fixed;color:#fff;pointer-events:none;animation:tw 2.6s ease-in-out infinite}
+.spark svg{width:100%;height:100%;display:block}
+@keyframes tw{0%,100%{opacity:.25;scale:.7}50%{opacity:1;scale:1}}
+</style>
+<div class="ring"></div>
+<div class="spark" style="left:12%;top:20%;width:4.5vmin;height:4.5vmin"><svg viewBox="0 0 20 20"><path d="M10 0C11 7 13 9 20 10C13 11 11 13 10 20C9 13 7 11 0 10C7 9 9 7 10 0Z" fill="currentColor"/></svg></div>
+<div class="spark" style="left:16%;top:70%;width:2.6vmin;height:2.6vmin;animation-delay:.9s"><svg viewBox="0 0 20 20"><path d="M10 0C11 7 13 9 20 10C13 11 11 13 10 20C9 13 7 11 0 10C7 9 9 7 10 0Z" fill="currentColor"/></svg></div>
+<div class="spark" style="right:13%;top:26%;width:3vmin;height:3vmin;animation-delay:1.7s"><svg viewBox="0 0 20 20"><path d="M10 0C11 7 13 9 20 10C13 11 11 13 10 20C9 13 7 11 0 10C7 9 9 7 10 0Z" fill="currentColor"/></svg></div>
+<div class="spark" style="right:17%;top:74%;width:4vmin;height:4vmin;animation-delay:.4s"><svg viewBox="0 0 20 20"><path d="M10 0C11 7 13 9 20 10C13 11 11 13 10 20C9 13 7 11 0 10C7 9 9 7 10 0Z" fill="currentColor"/></svg></div>
+
+<style>
+main{position:relative;display:flex;flex-direction:column;align-items:center;gap:2.2vmin;padding:4vmin;width:100%}
+.brand{display:flex;align-items:center;gap:2vmin;font-family:"Lilita One",Nunito,sans-serif;font-size:clamp(28px,7vmin,84px);line-height:1;text-shadow:0 .08em 0 var(--deep)}
+.bell{width:1.25em;height:1.25em;transform-origin:50% 12%}
+.bell.ring-it{animation:ding .9s ease-in-out}
+@keyframes ding{0%,100%{rotate:0deg}15%{rotate:18deg}30%{rotate:-16deg}45%{rotate:12deg}60%{rotate:-8deg}75%{rotate:4deg}}
+</style>
+<main>
+  <div class="brand">
+    <svg class="bell" id="bell" viewBox="0 0 64 64" aria-hidden="true">
+      <path d="M32 6c-2.8 0-5 2.2-5 5v1.6C19.3 14.8 14 21.8 14 30v10l-5 6v3h46v-3l-5-6V30c0-8.2-5.3-15.2-13-17.4V11c0-2.8-2.2-5-5-5z" fill="#C8EEFF" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>
+      <circle cx="32" cy="55" r="5" fill="#43C6FD" stroke="#fff" stroke-width="3"/>
+      <circle cx="47" cy="17" r="9" fill="#16AAFA" stroke="#0A7CC4" stroke-width="3"/>
+      <path d="M47 12.5v9M42.5 17h9" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+    </svg>
+    <span>YouPepsi</span>
+  </div>
+
+<style>
+.counter{position:relative;display:flex;align-items:flex-end;font-family:"Lilita One",Nunito,sans-serif;line-height:1;font-size:var(--fs,26vmin);text-shadow:0 .06em 0 var(--deep),0 .1em .12em rgba(10,60,110,.35)}
+.slot{height:1.1em;overflow:hidden;padding:0 .02em;mask-image:linear-gradient(transparent,#000 14%,#000 86%,transparent);-webkit-mask-image:linear-gradient(transparent,#000 14%,#000 86%,transparent)}
+.reel{display:flex;flex-direction:column;transition:transform 1.25s cubic-bezier(.2,1.25,.35,1)}
+.reel span{height:1.1em;display:grid;place-items:center;font-variant-numeric:tabular-nums}
+.comma{height:1.1em;display:grid;align-items:end;padding-bottom:.08em;width:.28em;justify-items:center}
+.plus{position:absolute;right:-.42em;top:-.12em;font-size:.32em;color:var(--gold);text-shadow:0 .08em 0 #c98a00;opacity:0;pointer-events:none}
+.plus.pop{animation:pop 1.8s ease-out}
+@keyframes pop{0%{opacity:0;translate:0 .4em;scale:.5}15%{opacity:1;translate:0 0;scale:1.15}70%{opacity:1;translate:0 -.5em;scale:1}100%{opacity:0;translate:0 -.9em}}
+.label{font-family:"Lilita One",Nunito,sans-serif;font-size:clamp(22px,6vmin,72px);line-height:1;color:var(--ice);text-shadow:0 .08em 0 var(--deep)}
+</style>
+  <div class="counter" id="counter" aria-live="polite"><span class="plus" id="plus">+1</span></div>
+  <div class="label">subscribers</div>
+
+<style>
+.goal{width:min(78vw,120vh);margin-top:2vmin}
+.goal-top{display:flex;justify-content:space-between;gap:12px;font-weight:800;font-size:clamp(14px,2.6vmin,30px);margin-bottom:1vmin;text-shadow:0 2px 0 rgba(10,60,110,.4)}
+.track{height:clamp(14px,3vmin,34px);border-radius:999px;background:rgba(255,255,255,.22);border:3px solid rgba(255,255,255,.55);overflow:hidden}
+.fill{height:100%;width:0;border-radius:999px;background:linear-gradient(#fff,var(--ice));transition:width 1.4s cubic-bezier(.3,1.1,.4,1)}
+</style>
+  <div class="goal">
+    <div class="goal-top"><span id="goalText">Next goal</span><span id="toGo"></span></div>
+    <div class="track"><div class="fill" id="fill"></div></div>
+  </div>
+</main>
+
+<style>
+.status{position:fixed;left:50%;bottom:2.2vmin;translate:-50% 0;font-size:clamp(11px,1.6vmin,16px);font-weight:700;color:var(--ice);opacity:.85;display:flex;gap:8px;align-items:center;white-space:nowrap}
+.dot{width:.7em;height:.7em;border-radius:50%;background:#7dffb0;box-shadow:0 0 0 0 rgba(125,255,176,.7);animation:pulse 2s infinite}
+.dot.off{background:#ffb4b4;animation:none}
+@keyframes pulse{70%{box-shadow:0 0 0 .6em rgba(125,255,176,0)}100%{box-shadow:0 0 0 0 rgba(125,255,176,0)}}
+.hint{position:fixed;top:2.2vmin;left:50%;translate:-50% 0;background:rgba(10,60,110,.35);padding:8px 16px;border-radius:999px;font-weight:800;font-size:clamp(12px,1.8vmin,18px);transition:opacity .8s;white-space:nowrap}
+.hint.gone{opacity:0}
+canvas{position:fixed;inset:0;pointer-events:none}
+</style>
+<div class="hint" id="hint">Press T to test the animation · F for fullscreen</div>
+<div class="status"><span class="dot" id="dot"></span><span id="status">Connecting…</span></div>
+<canvas id="fx"></canvas>
+
+<script>
+{
+  // Where the number comes from: the file your thank-you bot updates on GitHub every few minutes.
+  const SOURCE = "https://raw.githubusercontent.com/Freepalestine1306/youtube-discord-bot/main/thank_you_state.json";
+  const CHECK_EVERY = 30 * 1000;
+
+  const counter = document.getElementById("counter");
+  const plus = document.getElementById("plus");
+  const bell = document.getElementById("bell");
+  const statusEl = document.getElementById("status");
+  const dot = document.getElementById("dot");
+  let shown = null;      // the number on screen
+  let slots = [];        // one per digit: {reel, pos}
+
+  // ---------- the rolling digits
+  function sizeFor(digits) {
+    const chars = digits + Math.floor((digits - 1) / 3) * 0.3;
+    counter.style.setProperty("--fs", `min(${(78 / Math.max(chars, 2.2)).toFixed(2)}vw, 34vh)`);
+  }
+
+  function build(digits) {
+    counter.querySelectorAll(".slot,.comma").forEach(e => e.remove());
+    slots = [];
+    for (let i = 0; i < digits; i++) {
+      const left = digits - i;
+      const slot = document.createElement("div");
+      slot.className = "slot";
+      const reel = document.createElement("div");
+      reel.className = "reel";
+      reel.innerHTML = Array.from({length: 20}, (_, k) => `<span>${k % 10}</span>`).join("");
+      slot.appendChild(reel);
+      counter.insertBefore(slot, plus);
+      slots.push({reel, pos: 0});
+      if (left > 1 && (left - 1) % 3 === 0) {
+        const c = document.createElement("div");
+        c.className = "comma"; c.textContent = ",";
+        counter.insertBefore(c, plus);
+      }
+    }
+    sizeFor(digits);
+  }
+
+  function place(s, pos, animate, delay = 0) {
+    s.reel.style.transition = animate ? "" : "none";
+    s.reel.style.transitionDelay = animate ? `${delay}ms` : "0ms";
+    s.reel.style.transform = `translateY(${-pos * 1.1}em)`;
+    s.pos = pos;
+  }
+
+  // Roll every digit to the new number. Going up, digits turn forward (9 -> 0 keeps going up).
+  function show(n, {intro = false} = {}) {
+    const text = String(n);
+    if (slots.length !== text.length) {
+      build(text.length);
+      slots.forEach(s => place(s, 0, false));
+      void counter.offsetWidth;
+    }
+    const up = shown === null || n >= shown;
+    // snap each reel to a starting spot that lets it turn the right way, without animation
+    slots.forEach(s => place(s, up ? s.pos % 10 : (s.pos % 10) + 10, false));
+    void counter.offsetWidth;
+    [...text].forEach((ch, i) => {
+      const s = slots[i], d = +ch, cur = s.pos;
+      let target;
+      if (up) target = d >= cur ? d : d + 10;
+      else target = d + 10 <= cur ? d + 10 : d;
+      if (intro && target === cur) target = cur + 10 > 19 ? cur : cur + 10; // spin once on start
+      place(s, target, true, intro ? i * 140 : 0);
+    });
+    counter.setAttribute("aria-label", `${n.toLocaleString("en-US")} subscribers`);
+    shown = n;
+    goal(n);
+  }
+
+  // Set the number instantly, no rolling (used by the test key).
+  function jump(n) {
+    const text = String(Math.max(0, n));
+    if (slots.length !== text.length) build(text.length);
+    [...text].forEach((ch, i) => place(slots[i], +ch, false));
+    void counter.offsetWidth;
+    shown = +text;
+    goal(shown);
+  }
+
+  // ---------- goal bar: next round number
+  function goal(n) {
+    const step = n < 100 ? 25 : n < 1000 ? 50 : n < 10000 ? 500 : n < 100000 ? 5000 : 50000;
+    const target = Math.floor(n / step) * step + step;
+    document.getElementById("goalText").textContent = `Next goal: ${target.toLocaleString("en-US")}`;
+    document.getElementById("toGo").textContent = `${(target - n).toLocaleString("en-US")} to go`;
+    document.getElementById("fill").style.width = `${Math.min(100, (n / target) * 100).toFixed(1)}%`;
+  }
+
+  // ---------- celebration
+  const cv = document.getElementById("fx"), ctx = cv.getContext("2d");
+  let bits = [], running = false;
+  function resize() {
+    cv.width = innerWidth * devicePixelRatio; cv.height = innerHeight * devicePixelRatio;
+    slots.forEach(s => place(s, s.pos, false)); // resizing the window shouldn't set the digits rolling
+  }
+  addEventListener("resize", resize); resize();
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function celebrate(gained) {
+    plus.textContent = `+${gained}`;
+    plus.classList.remove("pop"); void plus.offsetWidth; plus.classList.add("pop");
+    bell.classList.remove("ring-it"); void bell.offsetWidth; bell.classList.add("ring-it");
+    if (reduce) return;
+    const colors = ["#ffffff", "#FFD84A", "#C8EEFF", "#0A7CC4", "#43C6FD"];
+    const w = cv.width, h = cv.height, s = devicePixelRatio;
+    for (let i = 0; i < 160; i++) {
+      const fromLeft = i % 2 === 0;
+      bits.push({
+        x: fromLeft ? 0 : w, y: h * (0.55 + Math.random() * 0.3),
+        vx: (fromLeft ? 1 : -1) * (6 + Math.random() * 12) * s, vy: -(10 + Math.random() * 14) * s,
+        r: (5 + Math.random() * 7) * s, a: Math.random() * 6, va: (Math.random() - 0.5) * 0.4,
+        c: colors[i % colors.length], life: 0,
+      });
+    }
+    if (!running) { running = true; requestAnimationFrame(tick); }
+  }
+
+  function tick() {
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    const s = devicePixelRatio;
+    bits.forEach(b => {
+      b.vy += 0.42 * s; b.vx *= 0.99; b.x += b.vx; b.y += b.vy; b.a += b.va; b.life++;
+      ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.a);
+      ctx.fillStyle = b.c; ctx.fillRect(-b.r / 2, -b.r / 3, b.r, b.r * 0.66);
+      ctx.restore();
+    });
+    bits = bits.filter(b => b.y < cv.height + 40 && b.life < 400);
+    if (bits.length) requestAnimationFrame(tick); else { running = false; ctx.clearRect(0, 0, cv.width, cv.height); }
+  }
+
+  // ---------- live data
+  async function check() {
+    try {
+      const res = await fetch(`${SOURCE}?t=${Date.now()}`, {cache: "no-store"});
+      if (!res.ok) throw new Error(res.status);
+      const data = await res.json();
+      const n = Number(data.subscribers);
+      if (!Number.isFinite(n)) throw new Error("no number");
+      if (shown === null) show(n, {intro: true});
+      else if (n !== shown) { const gained = n - shown; show(n); if (gained > 0) setTimeout(() => celebrate(gained), 350); }
+      dot.classList.remove("off");
+      statusEl.textContent = "Live · updates every few minutes";
+    } catch (e) {
+      dot.classList.add("off");
+      statusEl.textContent = shown === null ? "Can't reach the count yet, retrying…" : "Reconnecting…";
+    }
+  }
+
+  // ---------- keys: T = test animation, F = fullscreen
+  addEventListener("keydown", e => {
+    if (e.key === "t" || e.key === "T") {
+      if (shown === null) return;
+      const real = shown;
+      jump(real - 1);                              // quietly go back one...
+      setTimeout(() => { show(real); setTimeout(() => celebrate(1), 350); }, 700); // ...then roll up and party
+    }
+    if (e.key === "f" || e.key === "F") {
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      else document.documentElement.requestFullscreen().catch(() => {});
+    }
+  });
+
+  // hide the hint and the mouse pointer so the screen share looks clean
+  setTimeout(() => document.getElementById("hint").classList.add("gone"), 7000);
+  let idle;
+  addEventListener("mousemove", () => { document.body.classList.remove("idle"); clearTimeout(idle); idle = setTimeout(() => document.body.classList.add("idle"), 2500); });
+
+  check();
+  setInterval(check, CHECK_EVERY);
+}
+</script>
+</body>
+</html>
