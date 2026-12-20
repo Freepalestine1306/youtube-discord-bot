@@ -3,7 +3,8 @@
 YouTube -> Discord "thank you" bot.
 
 Posts in your #thank-you channel when your YouTube channel gets new
-subscribers or when any of your videos gets new likes.
+subscribers, when any of your videos gets new likes, and every time your
+channel passes another 500 views (500, 1,000, 1,500 ...).
 
 YouTube does not tell bots WHO subscribed or liked, only the totals, so the
 posts say how many new subscribers/likes there are and the new total.
@@ -16,18 +17,22 @@ Needs (as GitHub secrets/variables, see the workflow file):
 Optional:
   MESSAGE_SUB    your own text for new subscribers
   MESSAGE_LIKE   your own text for new likes
+  MESSAGE_VIEWS  your own text for view milestones
+  VIEWS_STEP     post every this many views (default 500)
   BOT_NAME       name shown on the posts
   PICTURE        "big" (default), "small" or "none": the picture on each post
   TEST_POST      "true" = send a test message now, change nothing
 
-Pictures: put thank_you_sub.png and thank_you_like.png in the main folder of
-the repo. The bot shows them on its posts (the repo must be public). If a
+Pictures: put thank_you_sub.png, thank_you_like.png and thank_you_views.png
+in the main folder of the repo. The bot shows them on its posts (the repo must be public). If a
 picture is missing, that post just goes without one.
 
 Placeholders you can use in MESSAGE_SUB:
   {new} {s} {total} {channel}
 Placeholders you can use in MESSAGE_LIKE:
   {new} {s} {likes} {video} {title} {url} {channel}
+Placeholders you can use in MESSAGE_VIEWS:
+  {extra} {milestone} {views} {channel}
 ({video} is the video's title as a link. {s} becomes "s" when the number is
 more than 1. Type \\n for a new line.)
 
@@ -49,10 +54,15 @@ STATE_FILE = os.environ.get("STATE_FILE", "thank_you_state.json")
 DEFAULT_SUB = "🎉 +{new} new subscriber{s}! {channel} is now at **{total}** subscribers. Thank you! ❤️"
 DEFAULT_LIKE = "👍 +{new} like{s} on **{video}**! Now at {likes} likes. Thank you! 🙏"
 
+DEFAULT_VIEWS = "👀 Thank you for giving me an extra {extra} views! {channel} just passed **{milestone}** views! 🎉"
+
 SUB_PICTURE = "thank_you_sub.png"
 LIKE_PICTURE = "thank_you_like.png"
+VIEWS_PICTURE = "thank_you_views.png"
 SUB_COLOR = 0x16AAFA
 LIKE_COLOR = 0x43C6FD
+VIEWS_COLOR = 0x0A7CC4
+DEFAULT_VIEWS_STEP = 500
 
 # A video that YouTube shows us for the first time counts its likes from 0
 # if it was published within this many hours (so likes on a brand-new upload
@@ -99,6 +109,13 @@ def picture_url(filename):
     return base + urllib.parse.quote(filename)
 
 
+def milestone_of(views, step):
+    """The last step passed: 1,234 views with a step of 500 -> 1,000."""
+    if views is None:
+        return None
+    return (views // step) * step
+
+
 def video_link(title, url, as_embed):
     # In a normal message, <...> stops Discord from adding a big video preview.
     return f"[{title}]({url})" if as_embed else f"[{title}](<{url}>)"
@@ -133,9 +150,11 @@ def get_channel(api_key, channel_id):
     subs = None
     if not stats.get("hiddenSubscriberCount") and "subscriberCount" in stats:
         subs = int(stats["subscriberCount"])
+    views = int(stats["viewCount"]) if "viewCount" in stats else None
     return {
         "title": ch.get("snippet", {}).get("title", "The channel"),
         "subscribers": subs,
+        "views": views,
         "uploads": ch.get("contentDetails", {}).get("relatedPlaylists", {}).get("uploads"),
     }
 
@@ -273,14 +292,20 @@ def main():
     bot_name = env("BOT_NAME")
     sub_template = env("MESSAGE_SUB", DEFAULT_SUB)
     like_template = env("MESSAGE_LIKE", DEFAULT_LIKE)
+    views_template = env("MESSAGE_VIEWS", DEFAULT_VIEWS)
+    try:
+        views_step = max(1, int(env("VIEWS_STEP", str(DEFAULT_VIEWS_STEP))))
+    except ValueError:
+        views_step = DEFAULT_VIEWS_STEP
     test_post = env("TEST_POST").lower() == "true"
     size = env("PICTURE", "big").lower()
     if size not in ("big", "small", "none"):
         size = "big"
-    sub_pic = like_pic = None
+    sub_pic = like_pic = views_pic = None
     if size != "none":
         sub_pic, like_pic = picture_url(SUB_PICTURE), picture_url(LIKE_PICTURE)
-        for name, url in ((SUB_PICTURE, sub_pic), (LIKE_PICTURE, like_pic)):
+        views_pic = picture_url(VIEWS_PICTURE)
+        for name, url in ((SUB_PICTURE, sub_pic), (LIKE_PICTURE, like_pic), (VIEWS_PICTURE, views_pic)):
             if not url:
                 log(f"No picture called {name} in the repo, so those posts go without one.")
     as_embed = size != "none"
@@ -302,7 +327,7 @@ def main():
         return 1
 
     name = channel["title"]
-    log(f"{name}: {channel['subscribers']} subscribers, {len(videos)} videos with public likes.")
+    log(f"{name}: {channel['subscribers']} subscribers, {channel['views']} views, {len(videos)} videos with public likes.")
 
     if test_post:
         subs = channel["subscribers"]
@@ -312,6 +337,7 @@ def main():
             embeds = [
                 make_embed("This is how a new subscriber will look 🎉", SUB_COLOR, sub_pic, size),
                 make_embed("This is how new likes will look 👍", LIKE_COLOR, like_pic, size),
+                make_embed(f"This is how every extra {views_step:,} views will look 👀", VIEWS_COLOR, views_pic, size),
             ]
         ok = post_discord(webhook, text, bot_name, embeds)
         log("Test message sent." if ok else "Test message failed.")
@@ -322,12 +348,14 @@ def main():
         save_state(STATE_FILE, {
             "subscribers": channel["subscribers"],
             "likes": {vid: v["likes"] for vid, v in videos.items()},
+            "views_milestone": milestone_of(channel["views"], views_step),
         })
         log("First run: saved your current counts. From now on, new subscribers and likes get posted.")
         return 0
 
     old_likes = state.get("likes", {}) or {}
-    new_state = {"subscribers": state.get("subscribers"), "likes": dict(old_likes)}
+    new_state = {"subscribers": state.get("subscribers"), "likes": dict(old_likes),
+                 "views_milestone": state.get("views_milestone")}
     failed = False
 
     # --- subscribers
@@ -347,6 +375,28 @@ def main():
                 failed = True
         else:
             new_state["subscribers"] = subs  # first count, no change, or someone unsubscribed
+
+    # --- views: one post each time the channel passes another step (500, 1,000 ...)
+    views, old_ms = channel["views"], state.get("views_milestone")
+    reached = milestone_of(views, views_step)
+    views_posted = False
+    if reached is not None:
+        if old_ms is None:
+            new_state["views_milestone"] = reached  # first time: just remember where we are
+        elif reached > old_ms:
+            text = fill(views_template, extra=f"{reached - old_ms:,}", milestone=f"{reached:,}",
+                        views=f"{views:,}", channel=name)
+            log(f"Passed {reached:,} views (now {views:,}).")
+            if as_embed:
+                sent = post_discord(webhook, "", bot_name, [make_embed(text, VIEWS_COLOR, views_pic, size)])
+            else:
+                sent = post_discord(webhook, text, bot_name)
+            if sent:
+                new_state["views_milestone"] = reached
+                views_posted = True
+            else:
+                failed = True
+        # if views went down (YouTube removed some), keep the old milestone so it isn't thanked twice
 
     # --- likes
     lines, like_updates = [], {}
@@ -381,7 +431,7 @@ def main():
         failed = True
         log("Will try the likes again next run.")
 
-    if not lines and subs == old_subs:
+    if not lines and subs == old_subs and not views_posted:
         log("Nothing new.")
     save_state(STATE_FILE, new_state)
     return 1 if failed else 0
