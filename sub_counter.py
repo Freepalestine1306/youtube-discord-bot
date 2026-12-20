@@ -102,8 +102,15 @@ def explain(err, channel_id):
     if err.status == 401:
         return "Discord says the bot token is wrong. Copy a fresh token and update SUB_COUNTER_BOT_TOKEN.", True
     if err.status == 403:
-        return ("The bot isn't allowed to rename that channel. Give it the Manage Channels permission "
-                "(and make sure the channel doesn't block it)."), True
+        try:
+            code = json.loads(err.body).get("code")
+        except Exception:  # noqa: BLE001
+            code = None
+        if code == 50001:
+            return ("The bot can't see that channel. Either it isn't in your server yet (use the invite link), "
+                    "or the channel hides it: Edit Channel -> Permissions -> add the bot -> View Channel ✓."), True
+        return ("The bot can see the channel but isn't allowed to rename it. Edit Channel -> Permissions -> "
+                "add the bot -> Manage Channel ✓ (and View Channel ✓)."), True
     if err.status == 404:
         return (f"Discord can't find channel {channel_id}. Check SUB_COUNTER_CHANNEL_ID, and that the bot "
                 "was added to your server."), True
