@@ -1,0 +1,33 @@
+name: Subscriber counter
+
+# Runs right after your "YouTube to Discord" bot finishes (every 5 minutes),
+# so you don't need another cron-job.org job. You can also run it by hand.
+# It renames a voice channel to show your subscriber count, only when it changes.
+on:
+  workflow_run:
+    workflows: ["YouTube to Discord"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sub-counter
+  cancel-in-progress: true
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Update the subscriber count channel
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          YOUTUBE_CHANNEL_ID: ${{ vars.YOUTUBE_CHANNEL_ID || 'UCMB0rNB-cWiAVPh0nRmGwFQ' }}
+          DISCORD_BOT_TOKEN: ${{ secrets.SUB_COUNTER_BOT_TOKEN }}
+          CHANNEL_ID: ${{ vars.SUB_COUNTER_CHANNEL_ID }}
+          NAME_TEMPLATE: ${{ vars.SUB_COUNTER_NAME }}
+        run: python3 sub_counter.py

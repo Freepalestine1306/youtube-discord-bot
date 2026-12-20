@@ -120,6 +120,19 @@ Without a key, the bot reads your channel's public RSS feed. That feed sometimes
 
 Each check uses 1 unit of the free 10,000-units-a-day quota, so checking every 10 minutes uses about 144 a day.
 
+### Subscriber counter channel (sub_counter.py)
+
+Renames a voice channel to show your subscriber count, like **📺 Subscribers: 250**. It runs after each "YouTube to Discord" run and only renames the channel when the number changes. It uses the same `YOUTUBE_API_KEY` as the thank-you bot. Until it's set up, its runs just say "isn't set up yet" and stay green.
+
+1. **Make the bot:** discord.com/developers/applications → **New Application** → **Bot** → **Reset Token** → copy the token.
+2. **Add it to your server:** **OAuth2 → URL Generator** → tick **bot**, then **Manage Channels** and **View Channels** → open the link → pick your server → **Authorize**.
+3. **Make the channel:** create a voice channel, and in its permissions set **Connect** to ✗ for @everyone so nobody joins it. Turn on Developer Mode (User Settings → Advanced), right-click the channel → **Copy Channel ID**.
+4. **On GitHub:** add the secret `SUB_COUNTER_BOT_TOKEN` (the token) and the variable `SUB_COUNTER_CHANNEL_ID` (the channel ID).
+5. **Test:** Actions → **Subscriber counter** → **Run workflow**.
+
+Optional variable `SUB_COUNTER_NAME` changes the channel name; put `{subs}` where the number goes, e.g. `🔴 YouPepsi subs: {subs}`.
+Discord lets a bot rename a channel only twice every 10 minutes, so on a busy day the number can lag a few minutes. YouTube also rounds counts above 1,000 (e.g. 1,234 shows as 1,230).
+
 ---
 
 ## How it works
