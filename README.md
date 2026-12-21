@@ -133,6 +133,33 @@ Renames a voice channel to show your subscriber count, like **📺 Subscribers: 
 **Live GIF message (optional):** set the variable `SUB_GIF_CHANNEL_ID` to a text channel's ID and the bot keeps one message there, "🔴 LIVE sub count", with a GIF of the number rolling from the old count to the new one. It edits that same message whenever the count changes (no new pings). In that channel, give the bot **View Channel, Send Messages, Attach Files and Read Message History**. The GIF is drawn by `sub_gif.py` with the Lilita One font in `assets/` (SIL Open Font License, see `assets/OFL.txt`).
 
 Optional variable `SUB_COUNTER_NAME` changes the channel name; put `{subs}` where the number goes, e.g. `🔴 YouPepsi subs: {subs}`.
+
+### Discord events for scheduled videos (event_bot.py)
+
+Every time you schedule a video on YouTube, the bot makes a Discord **event** for it, starting when the video comes out, with the thumbnail as its picture and the video link as its location. People click **Interested** and Discord reminds them when it starts. Making an event doesn't ping anyone.
+
+It keeps the event up to date: move the time, change the title or thumbnail, and the event changes too. Unschedule or delete the video and the event goes away. Publish early and the event goes live right away. If you delete an event yourself in Discord, the bot leaves that video alone.
+
+It runs after each "YouTube to Discord" run (no extra cron-job.org job) and makes the event in every server the bot is in. It uses the counter bot (`SUB_COUNTER_BOT_TOKEN`) unless you add a separate bot as the secret `EVENTS_BOT_TOKEN`.
+
+**1. Let the bot make events:** in each server, Server Settings → Roles → the bot's role → Permissions → turn on **Create Events** → Save Changes.
+
+**2. Let the bot see your scheduled videos.** Scheduled videos stay private until they come out, so the bot needs your YouTube login once. (Without it, it only sees Premieres.)
+
+1. Go to **console.cloud.google.com** and pick the project you made the YouTube API key in.
+2. Search for **Google Auth Platform** → **Get started**. App name: `YouPepsi bot`, your email → **Next** → Audience: **External** → **Next** → your email → **Next** → tick the agreement → **Continue** → **Create**.
+3. **Audience** (left) → **Publish app** → **Confirm**. (If you skip this, the login stops working after 7 days.)
+4. **Clients** (left) → **Create client** → Application type **Web application** → under *Authorized redirect URIs* click **Add URI** and paste `https://developers.google.com/oauthplayground` → **Create**. Copy the **Client ID** and **Client secret** (the secret is only shown now).
+5. Open **developers.google.com/oauthplayground** → ⚙️ (top right) → tick **Use your own OAuth credentials** → paste the Client ID and secret.
+6. In the box at the bottom of the list on the left (*Input your own scopes*), paste `https://www.googleapis.com/auth/youtube.readonly` → **Authorize APIs**.
+7. Sign in with the account that owns YouPepsi (pick the YouPepsi channel if it asks). On "Google hasn't verified this app" click **Advanced** → **Go to YouPepsi bot** (it's your own app) → **Continue**.
+8. Click **Exchange authorization code for tokens** and copy the **Refresh token**.
+9. On GitHub, add three secrets: `YT_OAUTH_CLIENT_ID`, `YT_OAUTH_CLIENT_SECRET`, `YT_OAUTH_REFRESH_TOKEN`.
+
+**3. Test:** Actions → **Discord events** → **Run workflow** → tick **Just check** → **Run workflow**. The log lists your scheduled videos without making anything.
+
+Optional variables: `EVENTS_SERVER_IDS` (only these servers, comma-separated IDs), `EVENT_NAME` (default `{title}`), `EVENT_DESCRIPTION` (placeholders `{title}` `{channel}` `{kind}` `{icon}` `{url}` `{time}`), `EVENT_LENGTH_MINUTES` (default 60).
+Each run uses about 3 units of YouTube quota, plus a 100-unit backup search every 2 hours (about 2,000 a day in total).
 Discord lets a bot rename a channel only twice every 10 minutes, so on a busy day the number can lag a few minutes. YouTube also rounds counts above 1,000 (e.g. 1,234 shows as 1,230).
 
 ---
