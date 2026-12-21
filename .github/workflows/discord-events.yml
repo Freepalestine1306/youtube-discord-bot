@@ -1,0 +1,58 @@
+name: Discord events
+
+# Makes a Discord event for every video you schedule on YouTube.
+# Runs right after your "YouTube to Discord" bot finishes (every 5 minutes),
+# so you don't need another cron-job.org job. You can also run it by hand.
+on:
+  workflow_run:
+    workflows: ["YouTube to Discord"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Just check: list my scheduled videos, don't make or change events"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write   # to save event_state.json back to the repo
+
+concurrency:
+  group: discord-events
+  cancel-in-progress: false
+
+jobs:
+  events:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Make events for scheduled videos
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.EVENTS_BOT_TOKEN || secrets.SUB_COUNTER_BOT_TOKEN }}
+          YOUTUBE_CHANNEL_ID: ${{ vars.YOUTUBE_CHANNEL_ID || 'UCMB0rNB-cWiAVPh0nRmGwFQ' }}
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          YT_OAUTH_CLIENT_ID: ${{ secrets.YT_OAUTH_CLIENT_ID }}
+          YT_OAUTH_CLIENT_SECRET: ${{ secrets.YT_OAUTH_CLIENT_SECRET }}
+          YT_OAUTH_REFRESH_TOKEN: ${{ secrets.YT_OAUTH_REFRESH_TOKEN }}
+          EVENTS_SERVER_IDS: ${{ vars.EVENTS_SERVER_IDS }}
+          EVENT_NAME: ${{ vars.EVENT_NAME }}
+          EVENT_DESCRIPTION: ${{ vars.EVENT_DESCRIPTION }}
+          EVENT_LENGTH_MINUTES: ${{ vars.EVENT_LENGTH_MINUTES }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: python3 event_bot.py
+
+      - name: Remember the events
+        if: always()
+        run: |
+          if [ -f event_state.json ] && [ -n "$(git status --porcelain -- event_state.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add event_state.json
+            git commit -m "Update Discord events"
+            for i in 1 2 3; do
+              git pull --rebase --quiet && git push && break
+              sleep 5
+            done
+          fi
