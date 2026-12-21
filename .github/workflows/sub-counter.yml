@@ -23,11 +23,16 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Update the subscriber count channel
+      - name: Install the GIF drawing library
+        if: vars.SUB_GIF_CHANNEL_ID != ''
+        run: python3 -m pip install --quiet --break-system-packages "pillow==11.3.0"
+
+      - name: Update the subscriber count channel and live GIF
         env:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           YOUTUBE_CHANNEL_ID: ${{ vars.YOUTUBE_CHANNEL_ID || 'UCMB0rNB-cWiAVPh0nRmGwFQ' }}
           DISCORD_BOT_TOKEN: ${{ secrets.SUB_COUNTER_BOT_TOKEN }}
           CHANNEL_ID: ${{ vars.SUB_COUNTER_CHANNEL_ID }}
+          GIF_CHANNEL_ID: ${{ vars.SUB_GIF_CHANNEL_ID }}
           NAME_TEMPLATE: ${{ vars.SUB_COUNTER_NAME }}
         run: python3 sub_counter.py

@@ -130,6 +130,8 @@ Renames a voice channel to show your subscriber count, like **📺 Subscribers: 
 4. **On GitHub:** add the secret `SUB_COUNTER_BOT_TOKEN` (the token) and the variable `SUB_COUNTER_CHANNEL_ID` (the channel ID).
 5. **Test:** Actions → **Subscriber counter** → **Run workflow**.
 
+**Live GIF message (optional):** set the variable `SUB_GIF_CHANNEL_ID` to a text channel's ID and the bot keeps one message there, "🔴 LIVE sub count", with a GIF of the number rolling from the old count to the new one. It edits that same message whenever the count changes (no new pings). In that channel, give the bot **View Channel, Send Messages, Attach Files and Read Message History**. The GIF is drawn by `sub_gif.py` with the Lilita One font in `assets/` (SIL Open Font License, see `assets/OFL.txt`).
+
 Optional variable `SUB_COUNTER_NAME` changes the channel name; put `{subs}` where the number goes, e.g. `🔴 YouPepsi subs: {subs}`.
 Discord lets a bot rename a channel only twice every 10 minutes, so on a busy day the number can lag a few minutes. YouTube also rounds counts above 1,000 (e.g. 1,234 shows as 1,230).
 
