@@ -98,14 +98,14 @@ def discord(method, path, token, payload=None):
         raise DiscordError(e.code, e.read().decode("utf-8", "replace")) from None
 
 
-def discord_with_file(method, path, token, payload, filename, data):
+def discord_with_file(method, path, token, payload, filename, data, mime="image/gif"):
     """Send a message with one file attached (multipart/form-data)."""
     boundary = "----youpepsi" + os.urandom(12).hex()
     parts = [
         f"--{boundary}\r\nContent-Disposition: form-data; name=\"payload_json\"\r\n"
         f"Content-Type: application/json\r\n\r\n".encode() + json.dumps(payload).encode() + b"\r\n",
         f"--{boundary}\r\nContent-Disposition: form-data; name=\"files[0]\"; filename=\"{filename}\"\r\n"
-        f"Content-Type: image/gif\r\n\r\n".encode() + data + b"\r\n",
+        f"Content-Type: {mime}\r\n\r\n".encode() + data + b"\r\n",
         f"--{boundary}--\r\n".encode(),
     ]
     req = urllib.request.Request(

@@ -3,21 +3,26 @@
 YouPepsi fan bot: extras for the Discord server.
 
   Milestone party   passes a goal (200, 250 ... subs) -> party GIF in #announcements, pings Upload Pings
-  Weekly recap      every Sunday 3 PM (Riyadh)        -> new subs, views and top video in #announcements
+  Weekly recap      every Sunday 3 PM (Riyadh)        -> new subs, views, top video and growth chart in #announcements
   Weekly poll       every Friday 4 PM (Riyadh)        -> "best video of the week?" in #clips-and-highlights
+  Video milestones  a video passes 1,000, 5,000 ... views (looked at once an hour) -> #clips-and-highlights
+  Video birthdays   a video came out on this day in an earlier year, at 4 PM -> #clips-and-highlights
+  Fans of the month on the 1st at 3 PM -> who commented on the most videos last month, in #announcements
   Comment wall      new YouTube comments              -> posted in #comments (make that channel to turn it on)
   Top comments      every Sunday 3 PM (Riyadh)        -> the week's 5 most-liked comments in #comments
 
 Runs after each "YouTube to Discord" run (.github/workflows/fan-bot.yml). It posts
-as the counter bot (secret SUB_COUNTER_BOT_TOKEN) and remembers things in fan_state.json.
+as the counter bot (secret SUB_COUNTER_BOT_TOKEN) and remembers things in fan_state.json. Daily sub counts
+for the chart are in sub_history.json.
 
 Channels are found by name. To use another channel, set its ID in a GitHub variable:
   MILESTONE_CHANNEL_ID  RECAP_CHANNEL_ID  POLL_CHANNEL_ID  COMMENTS_CHANNEL_ID
+  VIDEO_MILESTONE_CHANNEL_ID  BIRTHDAY_CHANNEL_ID  FANS_CHANNEL_ID
 The value "off" turns that feature off.
 COMMENTS_BLOCK_WORDS (comma-separated) hides comments with those words.
 
 MODE: "" = normal, "check" = look at the setup and post nothing,
-      "party" / "recap" / "poll" / "comments" / "top" = post a test of that one, without pinging.
+      "party" / "recap" / "poll" / "comments" / "top" / "video" / "birthday" / "fans" = post a test of that one, without pinging.
 """
 
 import json
@@ -32,11 +37,15 @@ from sub_counter import DiscordError, discord, discord_with_file, env, log  # no
 from thank_you_bot import api_get, escape_markdown, get_channel, get_video_ids  # noqa: E402
 
 STATE_FILE = os.environ.get("FAN_STATE_FILE", "fan_state.json")
+HISTORY_FILE = os.environ.get("SUB_HISTORY_FILE", "sub_history.json")
 RIYADH = timezone(timedelta(hours=3))
 RECAP_DAY, RECAP_HOUR = 6, 15    # Sunday 3 PM  (Monday = 0)
 POLL_DAY, POLL_HOUR = 4, 16      # Friday 4 PM
 POLL_HOURS = 48
 TOP_COMMENTS = 5
+VIEW_GOALS = [1_000, 5_000, 10_000, 25_000, 50_000, 100_000, 250_000, 500_000, 1_000_000]
+BIRTHDAY_HOUR, FANS_HOUR = 16, 15
+FANS, FAN_MIN_COMMENTS = 3, 2
 MAX_COMMENTS = 10                # per run; the rest wait for the next run
 BLUE, GOLD = 0x16AAFA, 0xFFD84A
 NUMBERS = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣"]
@@ -44,8 +53,11 @@ BLOCK_WORDS = ["fuck", "shit", "bitch", "nigg", "fagg", "porn", "sex", "nude", "
 
 FEATURES = {  # name -> (variable, channel name, permissions it needs there)
     "party": ("MILESTONE_CHANNEL_ID", "announcements", ["View Channel", "Send Messages", "Attach Files", "Mention Everyone"]),
-    "recap": ("RECAP_CHANNEL_ID", "announcements", ["View Channel", "Send Messages", "Embed Links"]),
+    "recap": ("RECAP_CHANNEL_ID", "announcements", ["View Channel", "Send Messages", "Embed Links", "Attach Files"]),
     "poll": ("POLL_CHANNEL_ID", "clips-and-highlights", ["View Channel", "Send Messages", "Create Polls"]),
+    "video": ("VIDEO_MILESTONE_CHANNEL_ID", "clips-and-highlights", ["View Channel", "Send Messages", "Embed Links"]),
+    "birthday": ("BIRTHDAY_CHANNEL_ID", "clips-and-highlights", ["View Channel", "Send Messages", "Embed Links"]),
+    "fans": ("FANS_CHANNEL_ID", "announcements", ["View Channel", "Send Messages", "Embed Links"]),
     "comments": ("COMMENTS_CHANNEL_ID", "comments", ["View Channel", "Send Messages", "Embed Links"]),
 }
 PERMISSION_BITS = {"Administrator": 3, "View Channel": 10, "Send Messages": 11, "Embed Links": 14,
@@ -137,9 +149,11 @@ def find_channels(token, guild_id):
     return ready
 
 
-def send(token, channel, payload, gif=None):
+def send(token, channel, payload, gif=None, png=None):
     payload.setdefault("allowed_mentions", {"parse": []})
     path = f"channels/{channel}/messages"
+    if png:
+        return discord_with_file("POST", path, token, payload, "growth.png", png, "image/png")
     if gif:
         return discord_with_file("POST", path, token, payload, "youpepsi-party.gif", gif)
     return discord("POST", path, token, payload)
@@ -207,7 +221,7 @@ def signed(n):
     return f"+{n:,}" if n >= 0 else f"{n:,}"
 
 
-def post_recap(token, channel, base, subs, views, videos, moment, test=False):
+def post_recap(token, channel, base, subs, views, videos, moment, history, test=False):
     since = parse_time(base["time"])
     old = base["videos"]
     # videos we had no number for count from 0 only if they came out after the last recap
@@ -230,7 +244,13 @@ def post_recap(token, channel, base, subs, views, videos, moment, test=False):
     start = since.astimezone(RIYADH)
     when = "This week" if full_week else f"Since {start:%A}, {start:%b} {start.day}"
     embed["description"] = f"**{when}:**\n" + "\n".join(lines)
-    send(token, channel, {"content": "🧪 Test recap" if test else "", "embeds": [embed]})
+    payload, chart = {"content": "🧪 Test recap" if test else "", "embeds": [embed]}, None
+    if len(history) >= 2:
+        from sub_chart import render_chart
+        chart = render_chart(history)
+        payload["embeds"].append({"color": BLUE, "image": {"url": "attachment://growth.png"}})
+        payload["attachments"] = [{"id": 0, "filename": "growth.png", "description": "Line chart of YouPepsi's subscribers per day"}]
+    send(token, channel, payload, png=chart)
 
 
 def post_poll(token, channel, videos, moment, test=False):
@@ -249,6 +269,62 @@ def post_poll(token, channel, videos, moment, test=False):
                           "poll": {"question": {"text": question}, "answers": answers,
                                    "duration": 1 if test else POLL_HOURS, "allow_multiselect": False}})
     return True
+
+
+def view_goal(views):
+    return max((g for g in VIEW_GOALS if g <= views), default=0)
+
+
+def video_embed(video, text, color):
+    return {"title": video["title"][:250], "url": f"https://youtu.be/{video['id']}", "description": text, "color": color,
+            "image": {"url": f"https://i.ytimg.com/vi/{video['id']}/hqdefault.jpg"}}
+
+
+def post_video_goal(token, channel, video, goal, test=False):
+    send(token, channel, {"content": f"{'🧪 Test: ' if test else ''}📈 **A YouPepsi video just passed {goal:,} views!** 🎉",
+                          "embeds": [video_embed(video, f"👀 **{video['views']:,}** views now. Thank you for watching! 💙", GOLD)]})
+
+
+def birthdays(videos, day):
+    """(years, video) for videos that came out on this day in an earlier year, most watched first."""
+    found = []
+    for v in videos:
+        born = parse_time(v["published"]).astimezone(RIYADH).date()
+        if (born.month, born.day) == (day.month, day.day) and born.year < day.year:
+            found.append((day.year - born.year, v))
+    return sorted(found, key=lambda b: b[1]["views"], reverse=True)[:3]
+
+
+def post_birthdays(token, channel, found, test=False):
+    embeds = [video_embed(v, f"🎂 Turns **{y}** today! It has **{v['views']:,}** views so far.", BLUE) for y, v in found]
+    send(token, channel, {"content": f"{'🧪 Test: ' if test else ''}🎂 **Happy video birthday!** Remember "
+                                     f"{'this one' if len(found) == 1 else 'these'}?", "embeds": embeds})
+
+
+def month_start(moment):
+    return moment.astimezone(RIYADH).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+
+def top_fans(comments, own_channel, start, end):
+    """Fans who commented on the most different videos: (name, videos, comments), best first."""
+    fans = {}
+    for c in comments:
+        if c["author_id"] in (None, own_channel) or is_blocked(c) or not start <= parse_time(c["published"]) < end:
+            continue
+        fan = fans.setdefault(c["author_id"], {"name": c["author"], "videos": set(), "comments": 0})
+        fan["videos"].add(c["video"])
+        fan["comments"] += 1
+    ranked = sorted(fans.values(), key=lambda f: (len(f["videos"]), f["comments"]), reverse=True)
+    return [(f["name"], len(f["videos"]), f["comments"]) for f in ranked if f["comments"] >= FAN_MIN_COMMENTS][:FANS]
+
+
+def post_fans(token, channel, fans, start, test=False):
+    lines = [f"{'🥇🥈🥉'[i]} **{escape_markdown(name[:100])}**: {n} comment{'' if n == 1 else 's'} on {v} video{'' if v == 1 else 's'}"
+             for i, (name, v, n) in enumerate(fans)]
+    send(token, channel, {"content": "🧪 Test" if test else "", "embeds": [{
+        "title": f"👋 YouPepsi fans of the month: {start:%B}", "color": GOLD,
+        "description": "They commented on the most videos. Thank you for all the support! 💙\n\n" + "\n".join(lines),
+        "footer": {"text": "Comment on the videos to be here next month"}}]})
 
 
 def clean_comment(text):
@@ -294,15 +370,15 @@ def post_comments(token, channel, api_key, comments, test=False, top=False):
 
 # ---------------------------------------------------------------- main
 
-def load_state():
-    if not os.path.exists(STATE_FILE):
+def load_state(path=STATE_FILE):
+    if not os.path.exists(path):
         return {}
-    with open(STATE_FILE, encoding="utf-8") as f:
+    with open(path, encoding="utf-8") as f:
         return json.load(f)  # a broken file stops the run instead of re-posting everything
 
 
-def save_state(state):
-    with open(STATE_FILE, "w", encoding="utf-8") as f:
+def save_state(state, path=STATE_FILE):
+    with open(path, "w", encoding="utf-8") as f:
         json.dump(state, f, indent=1, sort_keys=True)
         f.write("\n")
 
@@ -323,6 +399,8 @@ def main():
     moment = now()
     state = load_state()
     problems = []
+    history = load_state(HISTORY_FILE)
+    today = moment.astimezone(RIYADH).date()
 
     try:
         ready = find_channels(token, server["server"])
@@ -336,11 +414,16 @@ def main():
     subs, views, uploads = info["subscribers"], info["views"], info["uploads"]
     log(f"{info['title']}: {subs} subscribers, {views} views.")
 
+    if subs is not None:
+        history[today.isoformat()] = subs
+
     if mode == "check":
         try:
             log(f"Newest comments found: {len(get_comments(api_key, yt_channel))}.")
         except RuntimeError as e:
             warn(f"Could not read comments: {e}")
+        videos = get_all_videos(api_key, uploads)
+        log(f"{len(videos)} public videos, the oldest from {videos[-1]['published'][:10]}." if videos else "No public videos.")
         log("Just a check: nothing was posted.")
         return 0
 
@@ -361,13 +444,25 @@ def main():
                     log("No comment from the past 7 days has a like yet, so there is nothing to show.")
                     return 0
                 post_comments(token, channel, api_key, best, test=True, top=True)
+            elif mode == "fans":
+                start = moment - timedelta(days=30)
+                fans = top_fans(get_comments(api_key, yt_channel, since=start), yt_channel, start, moment)
+                if not fans:
+                    log(f"Nobody wrote {FAN_MIN_COMMENTS}+ comments in the past 30 days, so there is nothing to show.")
+                    return 0
+                post_fans(token, channel, fans, moment.astimezone(RIYADH), test=True)
             else:
                 videos = get_all_videos(api_key, uploads)
                 if mode == "poll":
                     post_poll(token, ready[mode], videos, moment, test=True)
+                elif mode == "video":
+                    best = max(videos, key=lambda v: v["views"])
+                    post_video_goal(token, channel, best, view_goal(best["views"]) or VIEW_GOALS[0], test=True)
+                elif mode == "birthday":
+                    post_birthdays(token, channel, birthdays(videos, today) or [(1, videos[-1])], test=True)
                 else:
                     post_recap(token, ready[mode], state.get("recap") or snapshot(subs, views, videos, moment),
-                               subs, views, videos, moment, test=True)
+                               subs, views, videos, moment, history, test=True)
         except DiscordError as e:
             log(f"Discord said {e.status}: {e.body[:300]}")
             return 1
@@ -403,7 +498,7 @@ def main():
             return
         videos = get_all_videos(api_key, uploads)
         if base:
-            post_recap(token, ready["recap"], base, subs, views, videos, moment)
+            post_recap(token, ready["recap"], base, subs, views, videos, moment, history)
             log("Posted the weekly recap.")
         state["recap"] = snapshot(subs, views, videos, moment)
 
@@ -448,7 +543,50 @@ def main():
         memory["top"] = moment.isoformat()
         log(f"Posted the top {len(best)} comment(s) of the week." if best else "No liked comments this week.")
 
-    for feature, job in (("party", party), ("recap", recap), ("poll", poll), ("comments", comments), ("top comments", top)):
+    def video_goals():
+        first = "video_goals" not in state
+        if not first and (moment.minute >= 5 or "video" not in ready):
+            return  # once an hour is enough, and it saves YouTube quota
+        videos = get_all_videos(api_key, uploads)
+        if first:
+            state["video_goals"] = {v["id"]: view_goal(v["views"]) for v in videos if view_goal(v["views"])}
+            return
+        memory, posted = state["video_goals"], 0
+        for v in videos:
+            goal = view_goal(v["views"])
+            if goal > memory.get(v["id"], 0) and posted < 5:
+                post_video_goal(token, ready["video"], v, goal)
+                memory[v["id"]] = goal
+                save_state(state)
+                posted += 1
+                log(f"{v['title']!r} passed {goal:,} views.")
+
+    def birthday():
+        if state.get("birthday") == today.isoformat() or moment.astimezone(RIYADH).hour < BIRTHDAY_HOUR or "birthday" not in ready:
+            return
+        found = birthdays(get_all_videos(api_key, uploads), today)
+        if found:
+            post_birthdays(token, ready["birthday"], found)
+            log(f"Posted {len(found)} video birthday(s).")
+        state["birthday"] = today.isoformat()
+
+    def fans():
+        end = month_start(moment)
+        month = end.strftime("%Y-%m")
+        if "fans" not in state:
+            state["fans"] = month
+        if state["fans"] == month or moment < end + timedelta(hours=FANS_HOUR) or "fans" not in ready:
+            return
+        start = month_start(end - timedelta(days=1))
+        best = top_fans(get_comments(api_key, yt_channel, since=start), yt_channel, start, end)
+        if best:
+            post_fans(token, ready["fans"], best, start)
+        state["fans"] = month
+        log("Posted the fans of the month." if best else "No regular commenters last month.")
+
+    if history != load_state(HISTORY_FILE):
+        save_state(history, HISTORY_FILE)
+    for feature, job in (("video milestones", video_goals), ("video birthdays", birthday), ("fans", fans), ("party", party), ("recap", recap), ("poll", poll), ("comments", comments), ("top comments", top)):
         attempt(feature, job)
     for p in problems:
         warn(p + " (will try again next run)")
