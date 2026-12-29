@@ -8,7 +8,7 @@ YouPepsi fan bot: extras for the Discord server.
   Video milestones  a video passes 1,000, 5,000 ... views (looked at once an hour) -> #clips-and-highlights
   Video birthdays   a video came out on this day in an earlier year, at 4 PM -> #clips-and-highlights
   Fans of the month on the 1st at 3 PM -> who commented on the most videos last month, in #announcements
-  Monthly report    on the 1st at 3 PM -> charts of the channel growing, in #announcements
+  Monthly report    on the 1st at 3 PM -> animated GIF with the month's numbers and charts, in #announcements
   Comment wall      new YouTube comments              -> posted in #comments (make that channel to turn it on)
   Top comments      every Sunday 3 PM (Riyadh)        -> the week's 5 most-liked comments in #comments
 
@@ -157,7 +157,7 @@ def send(token, channel, payload, gif=None, png=None):
     if png:
         return discord_with_file("POST", path, token, payload, "growth.png", png, "image/png")
     if gif:
-        return discord_with_file("POST", path, token, payload, "youpepsi-party.gif", gif)
+        return discord_with_file("POST", path, token, payload, payload["attachments"][0]["filename"], gif)
     return discord("POST", path, token, payload)
 
 
@@ -173,8 +173,10 @@ def get_all_videos(api_key, uploads):
             s = v["snippet"]
             if v.get("status", {}).get("privacyStatus") != "public" or s.get("liveBroadcastContent") == "upcoming":
                 continue
+            stats = v.get("statistics", {})
             videos.append({"id": v["id"], "title": s["title"], "published": s["publishedAt"],
-                           "views": int(v.get("statistics", {}).get("viewCount", 0))})
+                           "views": int(stats.get("viewCount", 0)), "likes": int(stats.get("likeCount", 0)),
+                           "comments": int(stats.get("commentCount", 0))})
     return sorted(videos, key=lambda v: v["published"], reverse=True)
 
 
@@ -343,31 +345,47 @@ def uploads_per_month(videos, start):
     return months[::-1]
 
 
-def post_month(token, channel, start, end, base, history, subs, views, videos, test=False):
-    from sub_chart import render_month
+def month_data(start, end, base, history, subs, views, videos):
+    """Everything the monthly GIF shows. All of it is counted from YouTube's numbers."""
+    name = f"{start:%B}"
     upto = {d: n for d, n in history.items() if d < end.date().isoformat()}
     before = [d for d in sorted(upto) if d < start.date().isoformat()]
     inside = [d for d in sorted(upto) if d >= start.date().isoformat()]
-    uploads = uploads_per_month(videos, start)
-    lines = []
 
-    def since(moment):  # only said when the counting began partway through the month
-        return "" if moment - start < timedelta(days=2) else f" since {moment:%b} {moment.day}"
+    def since(moment):  # says so when the counting began partway through the month
+        return f"in {name}" if moment - start < timedelta(days=2) else f"since {moment:%b} {moment.day}"
+    totals = []
     if inside:
         first = before[-1] if before else inside[0]
         counted = start if before else datetime.fromisoformat(first).replace(tzinfo=RIYADH)
-        lines.append(f"👥 **{signed(upto[inside[-1]] - upto[first])}** subscribers{since(counted)} (now **{subs or upto[inside[-1]]:,}**)")
-    if views is not None and base.get("views") is not None:
-        lines.append(f"👀 **{signed(views - base['views'])}** views{since(parse_time(base['time']).astimezone(RIYADH))} (now **{views:,}**)")
-    n = uploads[-1][1]
-    lines.append(f"🎬 **{n}** new video{'' if n == 1 else 's'}")
+        totals.append([upto[inside[-1]], "subscribers", f"{signed(upto[inside[-1]] - upto[first])} {since(counted)}"])
+    elif subs is not None:
+        totals.append([subs, "subscribers", ""])
+    if views is not None:
+        gained = f"{signed(views - base['views'])} {since(parse_time(base['time']).astimezone(RIYADH))}" if base.get("views") is not None else ""
+        totals.append([views, "channel views", gained])
+    fresh = [v for v in videos if start <= parse_time(v["published"]) < end]
+    totals.append([len(fresh), "new video" if len(fresh) == 1 else "new videos", f"in {name}"])
+    best = max(fresh, key=lambda v: (v["views"], v["likes"]), default=None)
+    return {"month": name, "totals": totals,
+            "got": f"{name}'s new video got" if len(fresh) == 1 else f"{name}'s {len(fresh)} new videos got",
+            "got_numbers": [[sum(v[k] for v in fresh), k] for k in ("views", "likes", "comments")],
+            "history": upto, "uploads": [[m.isoformat(), n] for m, n in uploads_per_month(videos, start)],
+            "best": best and {k: best[k] for k in ("id", "title", "views", "likes", "comments")}}
+
+
+def post_month(token, channel, data, test=False):
+    from month_gif import render_month
+    lines = [f"{'🧪 Test, this month so far: ' if test else ''}📈 **YouPepsi in {data['month']}**"]
+    if data["best"]:
+        best = data["best"]
+        lines.append(f"🏆 Best video: [{escape_markdown(best['title'])}](<https://youtu.be/{best['id']}>)")
+    lines.append("Thank you for helping the channel grow! 💙")
+    said = "; ".join(f"{n:,} {label}" + (f" ({extra})" if extra else "") for n, label, extra in data["totals"])
     send(token, channel, {
-        "content": "🧪 Test: this month so far" if test else "",
-        "embeds": [{"title": f"📈 YouPepsi in {start:%B %Y}", "color": BLUE, "description": "\n".join(lines),
-                    "image": {"url": "attachment://growth.png"}, "footer": {"text": "Thank you for helping the channel grow 💙"}}],
-        "attachments": [{"id": 0, "filename": "growth.png",
-                         "description": "Charts of YouPepsi's subscribers over time and videos uploaded each month"}],
-    }, png=render_month(upto, uploads))
+        "content": "\n".join(lines),
+        "attachments": [{"id": 0, "filename": "youpepsi-month.gif", "description": f"YouPepsi in {data['month']}: {said}"[:1000]}],
+    }, gif=render_month(data))
 
 
 def clean_comment(text):
@@ -467,6 +485,8 @@ def main():
             warn(f"Could not read comments: {e}")
         videos = get_all_videos(api_key, uploads)
         log(f"{len(videos)} public videos, the oldest from {videos[-1]['published'][:10]}." if videos else "No public videos.")
+        log("This month so far: " + json.dumps(month_data(month_start(moment), moment.astimezone(RIYADH) + timedelta(days=1),
+                                                          state.get("month") or {}, history, subs, views, videos)))
         log("Just a check: nothing was posted.")
         return 0
 
@@ -502,8 +522,8 @@ def main():
                     best = max(videos, key=lambda v: v["views"])
                     post_video_goal(token, channel, best, view_goal(best["views"]) or VIEW_GOALS[0], test=True)
                 elif mode == "month":
-                    post_month(token, channel, month_start(moment), moment.astimezone(RIYADH) + timedelta(days=1),
-                               state.get("month") or {}, history, subs, views, videos, test=True)
+                    post_month(token, channel, month_data(month_start(moment), moment.astimezone(RIYADH) + timedelta(days=1),
+                                                          state.get("month") or {}, history, subs, views, videos), test=True)
                 elif mode == "birthday":
                     post_birthdays(token, channel, birthdays(videos, today) or [(1, videos[-1])], test=True)
                 else:
@@ -636,8 +656,8 @@ def main():
         base = state.setdefault("month", {"name": name, "views": views, "time": moment.isoformat()})
         if base["name"] == name or moment < end + timedelta(hours=FANS_HOUR) or "month" not in ready:
             return
-        post_month(token, ready["month"], month_start(end - timedelta(days=1)), end, base, history, subs, views,
-                   get_all_videos(api_key, uploads))
+        post_month(token, ready["month"], month_data(month_start(end - timedelta(days=1)), end, base, history, subs, views,
+                                                     get_all_videos(api_key, uploads)))
         state["month"] = {"name": name, "views": views, "time": moment.isoformat()}
         log("Posted the monthly report.")
 

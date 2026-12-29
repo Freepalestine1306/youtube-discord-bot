@@ -172,7 +172,7 @@ Runs after each "YouTube to Discord" run and posts as the counter bot (`SUB_COUN
 * **Video milestones:** when a video passes 1,000, 5,000, 10,000, 25,000, 50,000, 100,000 views and so on, in **#clips-and-highlights**. Checked once an hour.
 * **Video birthdays:** at 4 PM, videos that came out on this day in an earlier year, in **#clips-and-highlights**.
 * **Fans of the month:** on the 1st at 3 PM in **#announcements**, the 3 people who commented on the most videos last month.
-* **Monthly report:** on the 1st at 3 PM in **#announcements**: last month's new subs, views and uploads, with a chart of your subs and of your videos per month.
+* **Monthly report:** on the 1st at 3 PM in **#announcements**: an animated GIF (`month_gif.py`) with last month's real numbers: subs, views, uploads, likes, comments, your sub chart, videos per month and the best video.
 * **Comment wall:** new YouTube comments in **#comments**. Make that channel to turn it on. Links are removed and comments with swear words are skipped.
 * **Top comments:** Sundays at 3 PM in **#comments**: the 5 most-liked comments from the past 7 days.
 
