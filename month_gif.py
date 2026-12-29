@@ -38,8 +38,9 @@ def fit(d, text, size, width):
 
 
 def printable(text):
-    """Leaves out emojis and letters the font can't draw."""
-    return re.sub(r"\s+", " ", re.sub(r"[^\x20-\x7e\u00a1-\u024f\u2018-\u201d\u2026]", "", text)).strip()
+    """Leaves out hashtags, emojis and letters the font can't draw."""
+    plain = re.sub(r"[^\x20-\x7e\u00a1-\u024f\u2018-\u201d\u2026]", "", text)
+    return " ".join(re.sub(r"#\w+", "", plain).split()) or " ".join(plain.split())
 
 
 # ---------------------------------------------------------------- decorations

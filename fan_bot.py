@@ -342,6 +342,8 @@ def uploads_per_month(videos, start):
     while len(months) < 12 and (month >= oldest or not months):
         months.append((month, counts.get(month, 0)))
         month = month_start(datetime(month.year, month.month, 1, tzinfo=RIYADH) - timedelta(days=1)).date()
+    while len(months) > 1 and months[-1][1] == 0:   # don't start the chart with empty months
+        months.pop()
     return months[::-1]
 
 
