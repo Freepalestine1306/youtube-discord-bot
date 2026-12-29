@@ -12,7 +12,7 @@ on:
       mode:
         description: "check = look at the setup, post nothing. The others post a test in Discord (no ping)."
         type: choice
-        options: [check, party, recap, poll, comments, top, video, birthday, fans]
+        options: [check, party, recap, poll, comments, top, video, birthday, fans, month]
         default: check
 
 permissions:
@@ -46,6 +46,7 @@ jobs:
           VIDEO_MILESTONE_CHANNEL_ID: ${{ vars.VIDEO_MILESTONE_CHANNEL_ID }}
           BIRTHDAY_CHANNEL_ID: ${{ vars.BIRTHDAY_CHANNEL_ID }}
           FANS_CHANNEL_ID: ${{ vars.FANS_CHANNEL_ID }}
+          MONTH_CHANNEL_ID: ${{ vars.MONTH_CHANNEL_ID }}
           COMMENTS_BLOCK_WORDS: ${{ vars.COMMENTS_BLOCK_WORDS }}
           MODE: ${{ inputs.mode }}
         run: python3 fan_bot.py

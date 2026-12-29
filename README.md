@@ -172,10 +172,11 @@ Runs after each "YouTube to Discord" run and posts as the counter bot (`SUB_COUN
 * **Video milestones:** when a video passes 1,000, 5,000, 10,000, 25,000, 50,000, 100,000 views and so on, in **#clips-and-highlights**. Checked once an hour.
 * **Video birthdays:** at 4 PM, videos that came out on this day in an earlier year, in **#clips-and-highlights**.
 * **Fans of the month:** on the 1st at 3 PM in **#announcements**, the 3 people who commented on the most videos last month.
+* **Monthly report:** on the 1st at 3 PM in **#announcements**: last month's new subs, views and uploads, with a chart of your subs and of your videos per month.
 * **Comment wall:** new YouTube comments in **#comments**. Make that channel to turn it on. Links are removed and comments with swear words are skipped.
 * **Top comments:** Sundays at 3 PM in **#comments**: the 5 most-liked comments from the past 7 days.
 
-Channels are found by name. To use another one, set its ID as the variable `MILESTONE_CHANNEL_ID`, `RECAP_CHANNEL_ID`, `POLL_CHANNEL_ID`, `COMMENTS_CHANNEL_ID`, `VIDEO_MILESTONE_CHANNEL_ID`, `BIRTHDAY_CHANNEL_ID` or `FANS_CHANNEL_ID` (`off` turns that feature off). `COMMENTS_BLOCK_WORDS` (comma-separated) blocks extra words.
+Channels are found by name. To use another one, set its ID as the variable `MILESTONE_CHANNEL_ID`, `RECAP_CHANNEL_ID`, `POLL_CHANNEL_ID`, `COMMENTS_CHANNEL_ID`, `VIDEO_MILESTONE_CHANNEL_ID`, `BIRTHDAY_CHANNEL_ID`, `FANS_CHANNEL_ID` or `MONTH_CHANNEL_ID` (`off` turns that feature off). `COMMENTS_BLOCK_WORDS` (comma-separated) blocks extra words.
 
 **Permissions for the bot's role:** Send Messages, Embed Links, Attach Files, Create Polls, and Mention @everyone, @here and All Roles (for the party ping).
 

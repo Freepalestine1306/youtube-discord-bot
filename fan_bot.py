@@ -8,6 +8,7 @@ YouPepsi fan bot: extras for the Discord server.
   Video milestones  a video passes 1,000, 5,000 ... views (looked at once an hour) -> #clips-and-highlights
   Video birthdays   a video came out on this day in an earlier year, at 4 PM -> #clips-and-highlights
   Fans of the month on the 1st at 3 PM -> who commented on the most videos last month, in #announcements
+  Monthly report    on the 1st at 3 PM -> charts of the channel growing, in #announcements
   Comment wall      new YouTube comments              -> posted in #comments (make that channel to turn it on)
   Top comments      every Sunday 3 PM (Riyadh)        -> the week's 5 most-liked comments in #comments
 
@@ -17,12 +18,12 @@ for the chart are in sub_history.json.
 
 Channels are found by name. To use another channel, set its ID in a GitHub variable:
   MILESTONE_CHANNEL_ID  RECAP_CHANNEL_ID  POLL_CHANNEL_ID  COMMENTS_CHANNEL_ID
-  VIDEO_MILESTONE_CHANNEL_ID  BIRTHDAY_CHANNEL_ID  FANS_CHANNEL_ID
+  VIDEO_MILESTONE_CHANNEL_ID  BIRTHDAY_CHANNEL_ID  FANS_CHANNEL_ID  MONTH_CHANNEL_ID
 The value "off" turns that feature off.
 COMMENTS_BLOCK_WORDS (comma-separated) hides comments with those words.
 
 MODE: "" = normal, "check" = look at the setup and post nothing,
-      "party" / "recap" / "poll" / "comments" / "top" / "video" / "birthday" / "fans" = post a test of that one, without pinging.
+      "party" / "recap" / "poll" / "comments" / "top" / "video" / "birthday" / "fans" / "month" = post a test of that one, without pinging.
 """
 
 import json
@@ -58,6 +59,7 @@ FEATURES = {  # name -> (variable, channel name, permissions it needs there)
     "video": ("VIDEO_MILESTONE_CHANNEL_ID", "clips-and-highlights", ["View Channel", "Send Messages", "Embed Links"]),
     "birthday": ("BIRTHDAY_CHANNEL_ID", "clips-and-highlights", ["View Channel", "Send Messages", "Embed Links"]),
     "fans": ("FANS_CHANNEL_ID", "announcements", ["View Channel", "Send Messages", "Embed Links"]),
+    "month": ("MONTH_CHANNEL_ID", "announcements", ["View Channel", "Send Messages", "Embed Links", "Attach Files"]),
     "comments": ("COMMENTS_CHANNEL_ID", "comments", ["View Channel", "Send Messages", "Embed Links"]),
 }
 PERMISSION_BITS = {"Administrator": 3, "View Channel": 10, "Send Messages": 11, "Embed Links": 14,
@@ -327,6 +329,47 @@ def post_fans(token, channel, fans, start, test=False):
         "footer": {"text": "Comment on the videos to be here next month"}}]})
 
 
+def uploads_per_month(videos, start):
+    """[(first day of the month, videos)] for up to 12 months ending with the month of `start`."""
+    counts = {}
+    for v in videos:
+        first = month_start(parse_time(v["published"])).date()
+        counts[first] = counts.get(first, 0) + 1
+    months, month = [], start.date()
+    oldest = min(counts, default=month)
+    while len(months) < 12 and (month >= oldest or not months):
+        months.append((month, counts.get(month, 0)))
+        month = month_start(datetime(month.year, month.month, 1, tzinfo=RIYADH) - timedelta(days=1)).date()
+    return months[::-1]
+
+
+def post_month(token, channel, start, end, base, history, subs, views, videos, test=False):
+    from sub_chart import render_month
+    upto = {d: n for d, n in history.items() if d < end.date().isoformat()}
+    before = [d for d in sorted(upto) if d < start.date().isoformat()]
+    inside = [d for d in sorted(upto) if d >= start.date().isoformat()]
+    uploads = uploads_per_month(videos, start)
+    lines = []
+
+    def since(moment):  # only said when the counting began partway through the month
+        return "" if moment - start < timedelta(days=2) else f" since {moment:%b} {moment.day}"
+    if inside:
+        first = before[-1] if before else inside[0]
+        counted = start if before else datetime.fromisoformat(first).replace(tzinfo=RIYADH)
+        lines.append(f"👥 **{signed(upto[inside[-1]] - upto[first])}** subscribers{since(counted)} (now **{subs or upto[inside[-1]]:,}**)")
+    if views is not None and base.get("views") is not None:
+        lines.append(f"👀 **{signed(views - base['views'])}** views{since(parse_time(base['time']).astimezone(RIYADH))} (now **{views:,}**)")
+    n = uploads[-1][1]
+    lines.append(f"🎬 **{n}** new video{'' if n == 1 else 's'}")
+    send(token, channel, {
+        "content": "🧪 Test: this month so far" if test else "",
+        "embeds": [{"title": f"📈 YouPepsi in {start:%B %Y}", "color": BLUE, "description": "\n".join(lines),
+                    "image": {"url": "attachment://growth.png"}, "footer": {"text": "Thank you for helping the channel grow 💙"}}],
+        "attachments": [{"id": 0, "filename": "growth.png",
+                         "description": "Charts of YouPepsi's subscribers over time and videos uploaded each month"}],
+    }, png=render_month(upto, uploads))
+
+
 def clean_comment(text):
     text = re.sub(r"(?i)\b(?:https?://|www\.|discord\.gg/)\S+", "[link removed]", text).strip()
     text = text[:500] + "…" if len(text) > 500 else text
@@ -458,6 +501,9 @@ def main():
                 elif mode == "video":
                     best = max(videos, key=lambda v: v["views"])
                     post_video_goal(token, channel, best, view_goal(best["views"]) or VIEW_GOALS[0], test=True)
+                elif mode == "month":
+                    post_month(token, channel, month_start(moment), moment.astimezone(RIYADH) + timedelta(days=1),
+                               state.get("month") or {}, history, subs, views, videos, test=True)
                 elif mode == "birthday":
                     post_birthdays(token, channel, birthdays(videos, today) or [(1, videos[-1])], test=True)
                 else:
@@ -584,9 +630,20 @@ def main():
         state["fans"] = month
         log("Posted the fans of the month." if best else "No regular commenters last month.")
 
+    def month():
+        end = month_start(moment)
+        name = end.strftime("%Y-%m")
+        base = state.setdefault("month", {"name": name, "views": views, "time": moment.isoformat()})
+        if base["name"] == name or moment < end + timedelta(hours=FANS_HOUR) or "month" not in ready:
+            return
+        post_month(token, ready["month"], month_start(end - timedelta(days=1)), end, base, history, subs, views,
+                   get_all_videos(api_key, uploads))
+        state["month"] = {"name": name, "views": views, "time": moment.isoformat()}
+        log("Posted the monthly report.")
+
     if history != load_state(HISTORY_FILE):
         save_state(history, HISTORY_FILE)
-    for feature, job in (("video milestones", video_goals), ("video birthdays", birthday), ("fans", fans), ("party", party), ("recap", recap), ("poll", poll), ("comments", comments), ("top comments", top)):
+    for feature, job in (("video milestones", video_goals), ("video birthdays", birthday), ("monthly report", month), ("fans", fans), ("party", party), ("recap", recap), ("poll", poll), ("comments", comments), ("top comments", top)):
         attempt(feature, job)
     for p in problems:
         warn(p + " (will try again next run)")
