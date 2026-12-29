@@ -170,6 +170,7 @@ Runs after each "YouTube to Discord" run and posts as the counter bot (`SUB_COUN
 * **Weekly recap:** Sundays at 3 PM Riyadh time in **#announcements**: new subs, views, uploads and the top video.
 * **Weekly poll:** Fridays at 4 PM in **#clips-and-highlights**, open for 48 hours.
 * **Comment wall:** new YouTube comments in **#comments**. Make that channel to turn it on. Links are removed and comments with swear words are skipped.
+* **Top comments:** Sundays at 3 PM in **#comments**: the 5 most-liked comments from the past 7 days.
 
 Channels are found by name. To use another one, set its ID as the variable `MILESTONE_CHANNEL_ID`, `RECAP_CHANNEL_ID`, `POLL_CHANNEL_ID` or `COMMENTS_CHANNEL_ID` (`off` turns that feature off). `COMMENTS_BLOCK_WORDS` (comma-separated) blocks extra words.
 

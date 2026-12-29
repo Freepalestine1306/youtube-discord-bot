@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """
-YouPepsi fan bot: four extras for the Discord server.
+YouPepsi fan bot: extras for the Discord server.
 
   Milestone party   passes a goal (200, 250 ... subs) -> party GIF in #announcements, pings Upload Pings
   Weekly recap      every Sunday 3 PM (Riyadh)        -> new subs, views and top video in #announcements
   Weekly poll       every Friday 4 PM (Riyadh)        -> "best video of the week?" in #clips-and-highlights
   Comment wall      new YouTube comments              -> posted in #comments (make that channel to turn it on)
+  Top comments      every Sunday 3 PM (Riyadh)        -> the week's 5 most-liked comments in #comments
 
 Runs after each "YouTube to Discord" run (.github/workflows/fan-bot.yml). It posts
 as the counter bot (secret SUB_COUNTER_BOT_TOKEN) and remembers things in fan_state.json.
@@ -16,7 +17,7 @@ The value "off" turns that feature off.
 COMMENTS_BLOCK_WORDS (comma-separated) hides comments with those words.
 
 MODE: "" = normal, "check" = look at the setup and post nothing,
-      "party" / "recap" / "poll" / "comments" = post a test of that one, without pinging.
+      "party" / "recap" / "poll" / "comments" / "top" = post a test of that one, without pinging.
 """
 
 import json
@@ -35,6 +36,7 @@ RIYADH = timezone(timedelta(hours=3))
 RECAP_DAY, RECAP_HOUR = 6, 15    # Sunday 3 PM  (Monday = 0)
 POLL_DAY, POLL_HOUR = 4, 16      # Friday 4 PM
 POLL_HOURS = 48
+TOP_COMMENTS = 5
 MAX_COMMENTS = 10                # per run; the rest wait for the next run
 BLUE, GOLD = 0x16AAFA, 0xFFD84A
 NUMBERS = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣"]
@@ -160,10 +162,23 @@ def get_all_videos(api_key, uploads):
     return sorted(videos, key=lambda v: v["published"], reverse=True)
 
 
-def get_comments(api_key, channel_id):
-    """Newest top-level comments on the channel's videos, newest first."""
-    data = api_get("commentThreads", api_key, part="snippet", allThreadsRelatedToChannelId=channel_id,
-                   order="time", maxResults=50, textFormat="plainText")
+def get_comments(api_key, channel_id, since=None):
+    """Newest top-level comments on the channel's videos, newest first.
+
+    One page (50), or with `since` every page back to that time (up to 1,000 comments)."""
+    comments, page = [], None
+    for _ in range(10 if since else 1):
+        data = api_get("commentThreads", api_key, part="snippet", allThreadsRelatedToChannelId=channel_id,
+                       order="time", maxResults=100 if since else 50, textFormat="plainText",
+                       **({"pageToken": page} if page else {}))
+        comments += read_comments(data)
+        page = data.get("nextPageToken")
+        if not page or not since or parse_time(comments[-1]["published"]) < since:
+            break
+    return [c for c in comments if not since or parse_time(c["published"]) >= since]
+
+
+def read_comments(data):
     comments = []
     for t in data.get("items", []):
         s = t["snippet"]["topLevelComment"]["snippet"]
@@ -171,7 +186,7 @@ def get_comments(api_key, channel_id):
                          "author": s.get("authorDisplayName", "Someone"),
                          "author_id": (s.get("authorChannelId") or {}).get("value"),
                          "avatar": s.get("authorProfileImageUrl"),
-                         "text": s.get("textDisplay", ""), "published": s["publishedAt"]})
+                         "text": s.get("textDisplay", ""), "likes": int(s.get("likeCount", 0)), "published": s["publishedAt"]})
     return comments
 
 
@@ -248,12 +263,22 @@ def is_blocked(comment):
     return any(re.search(r"\b" + re.escape(w), text) for w in words)
 
 
-def post_comments(token, channel, api_key, comments, test=False):
+def top_comments(api_key, channel_id, moment):
+    """The past week's most-liked comments by fans, best first. Comments with no likes don't count."""
+    week = get_comments(api_key, channel_id, since=moment - timedelta(days=7))
+    good = [c for c in week if c["likes"] > 0 and c["author_id"] != channel_id and not is_blocked(c)]
+    return sorted(good, key=lambda c: c["likes"], reverse=True)[:TOP_COMMENTS]
+
+
+def post_comments(token, channel, api_key, comments, test=False, top=False):
     ids = ",".join(sorted({c["video"] for c in comments if c["video"]}))
     titles = {v["id"]: v["snippet"]["title"] for v in api_get("videos", api_key, part="snippet", id=ids).get("items", [])} if ids else {}
     embeds = []
-    for c in comments:
-        e = {"author": {"name": c["author"][:200]}, "description": f"💬 {clean_comment(c['text'])}", "color": BLUE,
+    for i, c in enumerate(comments):
+        name = c["author"][:200]
+        if top:
+            name = f"{['🥇', '🥈', '🥉', '4.', '5.'][i]} {name}  ·  👍 {c['likes']:,}"
+        e = {"author": {"name": name}, "description": f"💬 {clean_comment(c['text'])}", "color": GOLD if top else BLUE,
              "timestamp": c["published"]}
         if (c["avatar"] or "").startswith("https://"):
             e["author"]["icon_url"] = c["avatar"]
@@ -261,7 +286,10 @@ def post_comments(token, channel, api_key, comments, test=False):
             e["description"] += (f"\n\non [{escape_markdown(titles.get(c['video'], 'this video'))}]"
                                  f"(https://www.youtube.com/watch?v={c['video']}&lc={c['id']})")
         embeds.append(e)
-    send(token, channel, {"content": "🧪 Test: your newest comments" if test else "", "embeds": embeds})
+    title = "🏆 **Top comments of the week!** Want to be here next Sunday? Comment on the videos 💙" if top else ""
+    if test:
+        title = "🧪 Test: " + (title or "your newest comments")
+    send(token, channel, {"content": title, "embeds": embeds})
 
 
 # ---------------------------------------------------------------- main
@@ -317,7 +345,7 @@ def main():
         return 0
 
     if mode:
-        if mode not in ready:
+        if (channel := ready.get("comments" if mode == "top" else mode)) is None:
             log(f"Can't test {mode} until it is set up (see above).")
             return 1
         try:
@@ -326,7 +354,13 @@ def main():
             elif mode == "comments":
                 found = [c for c in get_comments(api_key, yt_channel) if c["author_id"] != yt_channel and not is_blocked(c)][:3]
                 if found:
-                    post_comments(token, ready[mode], api_key, found[::-1], test=True)
+                    post_comments(token, channel, api_key, found[::-1], test=True)
+            elif mode == "top":
+                best = top_comments(api_key, yt_channel, moment)
+                if not best:
+                    log("No comment from the past 7 days has a like yet, so there is nothing to show.")
+                    return 0
+                post_comments(token, channel, api_key, best, test=True, top=True)
             else:
                 videos = get_all_videos(api_key, uploads)
                 if mode == "poll":
@@ -388,7 +422,7 @@ def main():
             return
         found = get_comments(api_key, yt_channel)
         if "comments" not in state:
-            state["comments"] = {"since": moment.isoformat(), "seen": []}
+            state["comments"] = {"since": moment.isoformat(), "seen": [], "top": moment.isoformat()}
             log("Comment wall is on. New comments from now on get posted.")
             return
         memory = state["comments"]
@@ -402,7 +436,19 @@ def main():
             log(f"Posted {len(batch)} new comment(s).")
         memory["seen"] = (memory["seen"] + [c["id"] for c in new if c in batch or c["id"] in skipped])[-300:]
 
-    for feature, job in (("party", party), ("recap", recap), ("poll", poll), ("comments", comments)):
+    def top():
+        memory = state.get("comments")
+        if "comments" not in ready or not memory:
+            return
+        if last_slot(moment, RECAP_DAY, RECAP_HOUR) <= parse_time(memory.setdefault("top", moment.isoformat())):
+            return
+        best = top_comments(api_key, yt_channel, moment)
+        if best:
+            post_comments(token, ready["comments"], api_key, best, top=True)
+        memory["top"] = moment.isoformat()
+        log(f"Posted the top {len(best)} comment(s) of the week." if best else "No liked comments this week.")
+
+    for feature, job in (("party", party), ("recap", recap), ("poll", poll), ("comments", comments), ("top comments", top)):
         attempt(feature, job)
     for p in problems:
         warn(p + " (will try again next run)")

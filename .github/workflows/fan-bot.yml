@@ -12,7 +12,7 @@ on:
       mode:
         description: "check = look at the setup, post nothing. The others post a test in Discord (no ping)."
         type: choice
-        options: [check, party, recap, poll, comments]
+        options: [check, party, recap, poll, comments, top]
         default: check
 
 permissions:
