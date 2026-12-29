@@ -1,0 +1,413 @@
+#!/usr/bin/env python3
+"""
+YouPepsi fan bot: four extras for the Discord server.
+
+  Milestone party   passes a goal (200, 250 ... subs) -> party GIF in #announcements, pings Upload Pings
+  Weekly recap      every Sunday 3 PM (Riyadh)        -> new subs, views and top video in #announcements
+  Weekly poll       every Friday 4 PM (Riyadh)        -> "best video of the week?" in #clips-and-highlights
+  Comment wall      new YouTube comments              -> posted in #comments (make that channel to turn it on)
+
+Runs after each "YouTube to Discord" run (.github/workflows/fan-bot.yml). It posts
+as the counter bot (secret SUB_COUNTER_BOT_TOKEN) and remembers things in fan_state.json.
+
+Channels are found by name. To use another channel, set its ID in a GitHub variable:
+  MILESTONE_CHANNEL_ID  RECAP_CHANNEL_ID  POLL_CHANNEL_ID  COMMENTS_CHANNEL_ID
+The value "off" turns that feature off.
+COMMENTS_BLOCK_WORDS (comma-separated) hides comments with those words.
+
+MODE: "" = normal, "check" = look at the setup and post nothing,
+      "party" / "recap" / "poll" / "comments" = post a test of that one, without pinging.
+"""
+
+import json
+import os
+import re
+import sys
+import urllib.error
+from datetime import datetime, timedelta, timezone
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from sub_counter import DiscordError, discord, discord_with_file, env, log  # noqa: E402
+from thank_you_bot import api_get, escape_markdown, get_channel, get_video_ids  # noqa: E402
+
+STATE_FILE = os.environ.get("FAN_STATE_FILE", "fan_state.json")
+RIYADH = timezone(timedelta(hours=3))
+RECAP_DAY, RECAP_HOUR = 6, 15    # Sunday 3 PM  (Monday = 0)
+POLL_DAY, POLL_HOUR = 4, 16      # Friday 4 PM
+POLL_HOURS = 48
+MAX_COMMENTS = 10                # per run; the rest wait for the next run
+BLUE, GOLD = 0x16AAFA, 0xFFD84A
+NUMBERS = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣"]
+BLOCK_WORDS = ["fuck", "shit", "bitch", "nigg", "fagg", "porn", "sex", "nude", "kys"]
+
+FEATURES = {  # name -> (variable, channel name, permissions it needs there)
+    "party": ("MILESTONE_CHANNEL_ID", "announcements", ["View Channel", "Send Messages", "Attach Files", "Mention Everyone"]),
+    "recap": ("RECAP_CHANNEL_ID", "announcements", ["View Channel", "Send Messages", "Embed Links"]),
+    "poll": ("POLL_CHANNEL_ID", "clips-and-highlights", ["View Channel", "Send Messages", "Create Polls"]),
+    "comments": ("COMMENTS_CHANNEL_ID", "comments", ["View Channel", "Send Messages", "Embed Links"]),
+}
+PERMISSION_BITS = {"Administrator": 3, "View Channel": 10, "Send Messages": 11, "Embed Links": 14,
+                   "Attach Files": 15, "Mention Everyone": 17, "Create Polls": 49}
+
+
+def now():
+    fake = os.environ.get("FAKE_NOW")
+    return datetime.fromisoformat(fake) if fake else datetime.now(timezone.utc)
+
+
+def parse_time(text):
+    return datetime.fromisoformat(text.replace("Z", "+00:00"))
+
+
+def last_slot(moment, weekday, hour):
+    """The most recent weekly posting time (Riyadh) at or before `moment`."""
+    local = moment.astimezone(RIYADH)
+    slot = local.replace(hour=hour, minute=0, second=0, microsecond=0) - timedelta(days=(local.weekday() - weekday) % 7)
+    return slot if slot <= local else slot - timedelta(days=7)
+
+
+def last_goal(n):
+    step = 25 if n < 100 else 50 if n < 1000 else 500 if n < 10000 else 5000 if n < 100000 else 50000
+    return n // step * step
+
+
+def warn(msg):
+    log(f"::warning::{msg}")
+
+
+# ---------------------------------------------------------------- Discord setup
+
+def plain_name(name):
+    return re.sub(r"^[^a-z0-9]+", "", name.lower())
+
+
+def permissions_in(channel, guild_id, roles, member):
+    """The names of the permissions the bot has in a channel."""
+    mine = set(member["roles"])
+    bits = 0
+    for r in roles:
+        if r["id"] == guild_id or r["id"] in mine:
+            bits |= int(r["permissions"])
+    if not bits >> 3 & 1:
+        rules = {o["id"]: o for o in channel.get("permission_overwrites", [])}
+
+        def apply(bits, picked):
+            deny = allow = 0
+            for o in picked:
+                deny |= int(o["deny"])
+                allow |= int(o["allow"])
+            return bits & ~deny | allow
+        bits = apply(bits, [rules[guild_id]] if guild_id in rules else [])
+        bits = apply(bits, [o for i, o in rules.items() if i in mine])
+        me = member["user"]["id"]
+        bits = apply(bits, [rules[me]] if me in rules else [])
+    admin = bits >> 3 & 1
+    return {name for name, bit in PERMISSION_BITS.items() if admin or bits >> bit & 1}
+
+
+def find_channels(token, guild_id):
+    """feature -> channel ID, for every feature that is ready. Explains the ones that aren't."""
+    channels = [c for c in discord("GET", f"guilds/{guild_id}/channels", token) if c["type"] in (0, 5)]
+    roles = discord("GET", f"guilds/{guild_id}/roles", token)
+    me = discord("GET", "users/@me", token)["id"]
+    member = discord("GET", f"guilds/{guild_id}/members/{me}", token)
+    ready = {}
+    for feature, (variable, wanted, needs) in FEATURES.items():
+        setting = env(variable)
+        if setting.lower() == "off":
+            log(f"{feature}: turned off.")
+            continue
+        found = next((c for c in channels if (c["id"] == setting if setting else plain_name(c["name"]) == wanted)), None)
+        if not found:
+            log(f"{feature}: NOT SET UP. " + (f"{variable} is not a text channel in the server." if setting
+                                             else f"Make a text channel called #{wanted}, or set {variable}."))
+            continue
+        have = permissions_in(found, guild_id, roles, member)
+        missing = [n for n in needs if n not in have]
+        blocking = [n for n in missing if n != "Mention Everyone"]
+        if missing:
+            warn(f"{feature}: in #{found['name']} the bot is missing: {', '.join(missing)}"
+                 + ("" if blocking else " (it can post, but the ping may not notify anyone)"))
+        else:
+            log(f"{feature}: ready in #{found['name']}.")
+        if not blocking:
+            ready[feature] = found["id"]
+    return ready
+
+
+def send(token, channel, payload, gif=None):
+    payload.setdefault("allowed_mentions", {"parse": []})
+    path = f"channels/{channel}/messages"
+    if gif:
+        return discord_with_file("POST", path, token, payload, "youpepsi-party.gif", gif)
+    return discord("POST", path, token, payload)
+
+
+# ---------------------------------------------------------------- YouTube
+
+def get_all_videos(api_key, uploads):
+    """Public videos, newest first."""
+    ids = get_video_ids(api_key, uploads)
+    videos = []
+    for i in range(0, len(ids), 50):
+        data = api_get("videos", api_key, part="snippet,statistics,status", id=",".join(ids[i:i + 50]))
+        for v in data.get("items", []):
+            s = v["snippet"]
+            if v.get("status", {}).get("privacyStatus") != "public" or s.get("liveBroadcastContent") == "upcoming":
+                continue
+            videos.append({"id": v["id"], "title": s["title"], "published": s["publishedAt"],
+                           "views": int(v.get("statistics", {}).get("viewCount", 0))})
+    return sorted(videos, key=lambda v: v["published"], reverse=True)
+
+
+def get_comments(api_key, channel_id):
+    """Newest top-level comments on the channel's videos, newest first."""
+    data = api_get("commentThreads", api_key, part="snippet", allThreadsRelatedToChannelId=channel_id,
+                   order="time", maxResults=50, textFormat="plainText")
+    comments = []
+    for t in data.get("items", []):
+        s = t["snippet"]["topLevelComment"]["snippet"]
+        comments.append({"id": t["id"], "video": t["snippet"].get("videoId") or s.get("videoId"),
+                         "author": s.get("authorDisplayName", "Someone"),
+                         "author_id": (s.get("authorChannelId") or {}).get("value"),
+                         "avatar": s.get("authorProfileImageUrl"),
+                         "text": s.get("textDisplay", ""), "published": s["publishedAt"]})
+    return comments
+
+
+# ---------------------------------------------------------------- the four posts
+
+def post_party(token, channel, goal, subs, role, test=False):
+    from party_gif import render_party
+    ping = "" if test or not role else f"<@&{role}> "
+    send(token, channel, {
+        "content": f"{'🧪 Test: ' if test else ''}{ping}🎉 **YouPepsi just hit {goal:,} subscribers!** 🎉\n"
+                   f"We're at **{subs:,}** now. Thank you to every single one of you! 💙",
+        "allowed_mentions": {"roles": [role]} if ping else {"parse": []},
+        "attachments": [{"id": 0, "filename": "youpepsi-party.gif", "description": f"Confetti for {goal:,} subscribers"}],
+    }, render_party(goal))
+
+
+def signed(n):
+    return f"+{n:,}" if n >= 0 else f"{n:,}"
+
+
+def post_recap(token, channel, base, subs, views, videos, moment, test=False):
+    since = parse_time(base["time"])
+    old = base["videos"]
+    # videos we had no number for count from 0 only if they came out after the last recap
+    gains = [(v["views"] - old.get(v["id"], 0 if parse_time(v["published"]) >= since else v["views"]), v) for v in videos]
+    top_gain, top = max(gains, key=lambda g: g[0], default=(0, None))
+    fresh = sum(parse_time(v["published"]) >= since for v in videos)
+    full_week = moment - since > timedelta(days=6)
+    lines = []
+    if subs is not None and base.get("subs") is not None:
+        lines.append(f"👥 **{signed(subs - base['subs'])}** subscribers (now **{subs:,}**)")
+    if views is not None and base.get("views") is not None:
+        lines.append(f"👀 **{signed(views - base['views'])}** views (now **{views:,}**)")
+    lines.append(f"🎬 **{fresh}** new video{'' if fresh == 1 else 's'}")
+    embed = {"title": "📊 YouPepsi weekly recap", "color": BLUE,
+             "footer": {"text": "Thanks for watching! See you next Sunday 💙"}}
+    if top and top_gain > 0:
+        lines.append(f"\n🏆 **Top video:** [{escape_markdown(top['title'])}](https://youtu.be/{top['id']})\n"
+                     f"{signed(top_gain)} views")
+        embed["image"] = {"url": f"https://i.ytimg.com/vi/{top['id']}/hqdefault.jpg"}
+    start = since.astimezone(RIYADH)
+    when = "This week" if full_week else f"Since {start:%A}, {start:%b} {start.day}"
+    embed["description"] = f"**{when}:**\n" + "\n".join(lines)
+    send(token, channel, {"content": "🧪 Test recap" if test else "", "embeds": [embed]})
+
+
+def post_poll(token, channel, videos, moment, test=False):
+    """Returns False when there aren't enough videos to vote on."""
+    week = [v for v in videos if moment - parse_time(v["published"]) < timedelta(days=7)]
+    picks = (week if len(week) >= 2 else videos)[:6]
+    if len(picks) < 2:
+        return False
+    question = "Which was the best YouPepsi video this week?" if len(week) >= 2 else "Which of the latest YouPepsi videos is the best?"
+    listing = "\n".join(f"{NUMBERS[i]} [{escape_markdown(v['title'])}](<https://youtu.be/{v['id']}>)" for i, v in enumerate(picks))
+    answers = []
+    for i, v in enumerate(picks):
+        title = v["title"] if len(v["title"]) <= 55 else v["title"][:54].rstrip() + "…"
+        answers.append({"poll_media": {"text": title, "emoji": {"name": NUMBERS[i]}}})
+    send(token, channel, {"content": f"{'🧪 Test poll' if test else '🗳️ **Vote time!** Watch and pick your favourite:'}\n{listing}"[:2000],
+                          "poll": {"question": {"text": question}, "answers": answers,
+                                   "duration": 1 if test else POLL_HOURS, "allow_multiselect": False}})
+    return True
+
+
+def clean_comment(text):
+    text = re.sub(r"(?i)\b(?:https?://|www\.|discord\.gg/)\S+", "[link removed]", text).strip()
+    text = text[:500] + "…" if len(text) > 500 else text
+    return escape_markdown(text)
+
+
+def is_blocked(comment):
+    words = BLOCK_WORDS + [w.strip().lower() for w in env("COMMENTS_BLOCK_WORDS").split(",") if w.strip()]
+    text = f"{comment['author']} {comment['text']}".lower()
+    return any(re.search(r"\b" + re.escape(w), text) for w in words)
+
+
+def post_comments(token, channel, api_key, comments, test=False):
+    ids = ",".join(sorted({c["video"] for c in comments if c["video"]}))
+    titles = {v["id"]: v["snippet"]["title"] for v in api_get("videos", api_key, part="snippet", id=ids).get("items", [])} if ids else {}
+    embeds = []
+    for c in comments:
+        e = {"author": {"name": c["author"][:200]}, "description": f"💬 {clean_comment(c['text'])}", "color": BLUE,
+             "timestamp": c["published"]}
+        if (c["avatar"] or "").startswith("https://"):
+            e["author"]["icon_url"] = c["avatar"]
+        if c["video"]:
+            e["description"] += (f"\n\non [{escape_markdown(titles.get(c['video'], 'this video'))}]"
+                                 f"(https://www.youtube.com/watch?v={c['video']}&lc={c['id']})")
+        embeds.append(e)
+    send(token, channel, {"content": "🧪 Test: your newest comments" if test else "", "embeds": embeds})
+
+
+# ---------------------------------------------------------------- main
+
+def load_state():
+    if not os.path.exists(STATE_FILE):
+        return {}
+    with open(STATE_FILE, encoding="utf-8") as f:
+        return json.load(f)  # a broken file stops the run instead of re-posting everything
+
+
+def save_state(state):
+    with open(STATE_FILE, "w", encoding="utf-8") as f:
+        json.dump(state, f, indent=1, sort_keys=True)
+        f.write("\n")
+
+
+def snapshot(subs, views, videos, moment):
+    return {"time": moment.isoformat(), "subs": subs, "views": views, "videos": {v["id"]: v["views"] for v in videos}}
+
+
+def main():
+    mode = env("MODE").lower()
+    api_key, yt_channel, token = env("YOUTUBE_API_KEY"), env("YOUTUBE_CHANNEL_ID"), env("DISCORD_BOT_TOKEN")
+    if not (api_key and yt_channel and token):
+        log("Needs YOUTUBE_API_KEY, YOUTUBE_CHANNEL_ID and SUB_COUNTER_BOT_TOKEN on GitHub.")
+        return 1
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "channels.json"), encoding="utf-8") as f:
+        server = json.load(f)["server_ping"]
+    role = re.sub(r"\D", "", server["ping"])
+    moment = now()
+    state = load_state()
+    problems = []
+
+    try:
+        ready = find_channels(token, server["server"])
+        info = get_channel(api_key, yt_channel)
+    except DiscordError as e:
+        log(f"Discord said {e.status}: {e.body[:200]}")
+        return 1 if mode else 0
+    except (RuntimeError, urllib.error.URLError, TimeoutError) as e:
+        log(f"Could not connect this time: {e}")
+        return 1 if mode else 0
+    subs, views, uploads = info["subscribers"], info["views"], info["uploads"]
+    log(f"{info['title']}: {subs} subscribers, {views} views.")
+
+    if mode == "check":
+        try:
+            log(f"Newest comments found: {len(get_comments(api_key, yt_channel))}.")
+        except RuntimeError as e:
+            warn(f"Could not read comments: {e}")
+        log("Just a check: nothing was posted.")
+        return 0
+
+    if mode:
+        if mode not in ready:
+            log(f"Can't test {mode} until it is set up (see above).")
+            return 1
+        try:
+            if mode == "party":
+                post_party(token, ready[mode], last_goal(subs or 0), subs or 0, role, test=True)
+            elif mode == "comments":
+                found = [c for c in get_comments(api_key, yt_channel) if c["author_id"] != yt_channel and not is_blocked(c)][:3]
+                if found:
+                    post_comments(token, ready[mode], api_key, found[::-1], test=True)
+            else:
+                videos = get_all_videos(api_key, uploads)
+                if mode == "poll":
+                    post_poll(token, ready[mode], videos, moment, test=True)
+                else:
+                    post_recap(token, ready[mode], state.get("recap") or snapshot(subs, views, videos, moment),
+                               subs, views, videos, moment, test=True)
+        except DiscordError as e:
+            log(f"Discord said {e.status}: {e.body[:300]}")
+            return 1
+        log(f"Sent a test {mode}.")
+        return 0
+
+    def attempt(feature, job):
+        """One feature failing must not stop the others. State is saved after each, so nothing posts twice."""
+        try:
+            job()
+        except DiscordError as e:
+            problems.append(f"{feature}: Discord said {e.status}: {e.body[:200]}")
+        except (RuntimeError, urllib.error.URLError, TimeoutError) as e:
+            problems.append(f"{feature}: {e}")
+        save_state(state)
+
+    def party():
+        if subs is None:
+            return
+        goal = last_goal(subs)
+        if "goal" not in state:
+            state["goal"] = goal
+        elif goal > state["goal"] and "party" in ready:
+            post_party(token, ready["party"], goal, subs, role)
+            state["goal"] = goal
+            log(f"Party for {goal:,} subscribers!")
+
+    def recap():
+        base = state.get("recap")
+        if base and last_slot(moment, RECAP_DAY, RECAP_HOUR) <= parse_time(base["time"]):
+            return
+        if base and "recap" not in ready:
+            return
+        videos = get_all_videos(api_key, uploads)
+        if base:
+            post_recap(token, ready["recap"], base, subs, views, videos, moment)
+            log("Posted the weekly recap.")
+        state["recap"] = snapshot(subs, views, videos, moment)
+
+    def poll():
+        if "poll" not in state:
+            state["poll"] = moment.isoformat()
+        if last_slot(moment, POLL_DAY, POLL_HOUR) <= parse_time(state["poll"]) or "poll" not in ready:
+            return
+        posted = post_poll(token, ready["poll"], get_all_videos(api_key, uploads), moment)
+        state["poll"] = moment.isoformat()
+        log("Posted the weekly poll." if posted else "Not enough videos for a poll.")
+
+    def comments():
+        if "comments" not in ready:
+            state.pop("comments", None)  # starts fresh when it's turned on, without old comments flooding in
+            return
+        found = get_comments(api_key, yt_channel)
+        if "comments" not in state:
+            state["comments"] = {"since": moment.isoformat(), "seen": []}
+            log("Comment wall is on. New comments from now on get posted.")
+            return
+        memory = state["comments"]
+        since, seen = parse_time(memory["since"]), set(memory["seen"])
+        new = [c for c in reversed(found) if c["id"] not in seen and parse_time(c["published"]) > since]
+        show = [c for c in new if c["author_id"] != yt_channel and not is_blocked(c)]
+        skipped = {c["id"] for c in new} - {c["id"] for c in show}
+        batch = show[:MAX_COMMENTS]
+        if batch:
+            post_comments(token, ready["comments"], api_key, batch)
+            log(f"Posted {len(batch)} new comment(s).")
+        memory["seen"] = (memory["seen"] + [c["id"] for c in new if c in batch or c["id"] in skipped])[-300:]
+
+    for feature, job in (("party", party), ("recap", recap), ("poll", poll), ("comments", comments)):
+        attempt(feature, job)
+    for p in problems:
+        warn(p + " (will try again next run)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

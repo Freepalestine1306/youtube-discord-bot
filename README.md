@@ -162,6 +162,21 @@ Optional variables: `EVENTS_SERVER_IDS` (only these servers, comma-separated IDs
 Each run uses about 3 units of YouTube quota, plus a 100-unit backup search every 2 hours (about 2,000 a day in total).
 Discord lets a bot rename a channel only twice every 10 minutes, so on a busy day the number can lag a few minutes. YouTube also rounds counts above 1,000 (e.g. 1,234 shows as 1,230).
 
+### Fan bot: party, recap, poll and comment wall (fan_bot.py)
+
+Runs after each "YouTube to Discord" run and posts as the counter bot (`SUB_COUNTER_BOT_TOKEN`).
+
+* **Milestone party:** passing a goal (every 50 subs up to 1,000, then every 500) posts a confetti GIF in **#announcements** and pings @Upload Pings.
+* **Weekly recap:** Sundays at 3 PM Riyadh time in **#announcements**: new subs, views, uploads and the top video.
+* **Weekly poll:** Fridays at 4 PM in **#clips-and-highlights**, open for 48 hours.
+* **Comment wall:** new YouTube comments in **#comments**. Make that channel to turn it on. Links are removed and comments with swear words are skipped.
+
+Channels are found by name. To use another one, set its ID as the variable `MILESTONE_CHANNEL_ID`, `RECAP_CHANNEL_ID`, `POLL_CHANNEL_ID` or `COMMENTS_CHANNEL_ID` (`off` turns that feature off). `COMMENTS_BLOCK_WORDS` (comma-separated) blocks extra words.
+
+**Permissions for the bot's role:** Send Messages, Embed Links, Attach Files, Create Polls, and Mention @everyone, @here and All Roles (for the party ping).
+
+**Test:** Actions → **Fan bot** → **Run workflow**. `check` looks at the setup and posts nothing; the others post a test without pinging. What it remembers is in `fan_state.json`.
+
 ---
 
 ## How it works
