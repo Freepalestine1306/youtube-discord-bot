@@ -86,14 +86,15 @@ def discord(method, path, token, payload=None):
         DISCORD_API + path, data=data, method=method,
         headers={
             "Authorization": f"Bot {token}",
-            "Content-Type": "application/json",
+            **({"Content-Type": "application/json"} if data else {}),
             "User-Agent": USER_AGENT,
             "X-Audit-Log-Reason": "Subscriber counter update",
         },
     )
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:
-            return json.load(resp)
+            body = resp.read()
+            return json.loads(body) if body else None   # reactions answer with nothing
     except urllib.error.HTTPError as e:
         raise DiscordError(e.code, e.read().decode("utf-8", "replace")) from None
 

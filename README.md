@@ -173,12 +173,33 @@ Runs after each "YouTube to Discord" run and posts as the counter bot (`SUB_COUN
 * **Video birthdays:** at 4 PM, videos that came out on this day in an earlier year, in **#clips-and-highlights**.
 * **Fans of the month:** on the 1st at 3 PM in **#announcements**, the 3 people who commented on the most videos last month.
 * **Monthly report:** on the 1st at 3 PM in **#announcements**: an animated GIF (`month_gif.py`) with last month's real numbers: subs, views, uploads, likes, comments, your sub chart, videos per month and the best video.
-* **Comment wall:** new YouTube comments in **#comments**. Make that channel to turn it on. Links are removed and comments with swear words are skipped.
+* **Comment wall:** new YouTube comments in **#comments**, each in its own message. Make that channel to turn it on. Links are removed and comments with swear words are skipped.
 * **Top comments:** Sundays at 3 PM in **#comments**: the 5 most-liked comments from the past 7 days.
 
 Channels are found by name. To use another one, set its ID as the variable `MILESTONE_CHANNEL_ID`, `RECAP_CHANNEL_ID`, `POLL_CHANNEL_ID`, `COMMENTS_CHANNEL_ID`, `VIDEO_MILESTONE_CHANNEL_ID`, `BIRTHDAY_CHANNEL_ID`, `FANS_CHANNEL_ID` or `MONTH_CHANNEL_ID` (`off` turns that feature off). `COMMENTS_BLOCK_WORDS` (comma-separated) blocks extra words.
 
 **Permissions for the bot's role:** Send Messages, Embed Links, Attach Files, Create Polls, and Mention @everyone, @here and All Roles (for the party ping).
+
+#### Reply on YouTube from Discord (youtube_reply.py)
+
+In **#comments**, use Discord's **Reply** on a comment the bot posted, and the bot puts your text under that comment on YouTube, as your channel. It takes up to about 6 minutes, then the bot reacts with ✅ (or ❌ and says why).
+
+* Only the **server owner** can do this. Anyone else's replies stay in Discord. To let someone else answer as your channel, put their Discord user ID in the variable `REPLY_USER_IDS` (comma-separated).
+* Leave the **@ ON** when you reply, or the bot can't read the message.
+* Only words and normal emojis go to YouTube. Pictures, stickers and server emojis are left out.
+* Editing or deleting the message in Discord later doesn't change YouTube.
+
+**Setup.** The Discord events login may only *read* YouTube, so this needs a second one that may write. It uses the same Google app (its client ID and secret are already on GitHub):
+
+1. Open **developers.google.com/oauthplayground** → ⚙️ (top right) → tick **Use your own OAuth credentials** → paste the Client ID and Client secret of `YouPepsi bot`. (Lost the secret? console.cloud.google.com → **Google Auth Platform** → **Clients** → your client → **Add secret**. Don't turn off the old one, the bots use it.)
+2. In *Input your own scopes* (bottom left), paste `https://www.googleapis.com/auth/youtube.force-ssl` → **Authorize APIs**.
+3. Sign in and pick the **YouPepsi** channel → **Advanced** → **Go to YouPepsi bot** → **Continue**. Google says the app can manage your videos and comments: there is no smaller permission for writing comments. The bot only uses it to add replies.
+4. **Exchange authorization code for tokens** → copy the **Refresh token**.
+5. On GitHub: **Settings → Secrets and variables → Actions → New repository secret** → name `YT_REPLY_REFRESH_TOKEN`, paste the token.
+6. In Discord, the bot needs **View Channel, Send Messages, Read Message History** and **Add Reactions** in #comments.
+7. **Test:** Actions → **Fan bot** → **Run workflow** → `check`. The log should say *"the login works and may write comments"*.
+
+To turn it off, delete the secret. To take the permission back on Google's side: myaccount.google.com/connections.
 
 **Test:** Actions → **Fan bot** → **Run workflow**. `check` looks at the setup and posts nothing; the others post a test without pinging. What it remembers is in `fan_state.json`.
 

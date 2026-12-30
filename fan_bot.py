@@ -11,6 +11,7 @@ YouPepsi fan bot: extras for the Discord server.
   Monthly report    on the 1st at 3 PM -> animated GIF with the month's numbers and charts, in #announcements
   Comment wall      new YouTube comments              -> posted in #comments (make that channel to turn it on)
   Top comments      every Sunday 3 PM (Riyadh)        -> the week's 5 most-liked comments in #comments
+  YouTube replies   the owner replies to a comment in #comments -> posted under it on YouTube (youtube_reply.py)
 
 Runs after each "YouTube to Discord" run (.github/workflows/fan-bot.yml). It posts
 as the counter bot (secret SUB_COUNTER_BOT_TOKEN) and remembers things in fan_state.json. Daily sub counts
@@ -30,12 +31,14 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from sub_counter import DiscordError, discord, discord_with_file, env, log  # noqa: E402
 from thank_you_bot import api_get, escape_markdown, get_channel, get_video_ids  # noqa: E402
+from youtube_reply import LoginProblem, Temporary, login, send_replies, sign_in  # noqa: E402
 
 STATE_FILE = os.environ.get("FAN_STATE_FILE", "fan_state.json")
 HISTORY_FILE = os.environ.get("SUB_HISTORY_FILE", "sub_history.json")
@@ -61,9 +64,10 @@ FEATURES = {  # name -> (variable, channel name, permissions it needs there)
     "fans": ("FANS_CHANNEL_ID", "announcements", ["View Channel", "Send Messages", "Embed Links"]),
     "month": ("MONTH_CHANNEL_ID", "announcements", ["View Channel", "Send Messages", "Embed Links", "Attach Files"]),
     "comments": ("COMMENTS_CHANNEL_ID", "comments", ["View Channel", "Send Messages", "Embed Links"]),
+    "replies": ("COMMENTS_CHANNEL_ID", "comments", ["View Channel", "Send Messages", "Read Message History", "Add Reactions"]),
 }
-PERMISSION_BITS = {"Administrator": 3, "View Channel": 10, "Send Messages": 11, "Embed Links": 14,
-                   "Attach Files": 15, "Mention Everyone": 17, "Create Polls": 49}
+PERMISSION_BITS = {"Administrator": 3, "Add Reactions": 6, "View Channel": 10, "Send Messages": 11, "Embed Links": 14,
+                   "Attach Files": 15, "Read Message History": 16, "Mention Everyone": 17, "Create Polls": 49}
 
 
 def now():
@@ -145,7 +149,7 @@ def find_channels(token, guild_id):
             warn(f"{feature}: in #{found['name']} the bot is missing: {', '.join(missing)}"
                  + ("" if blocking else " (it can post, but the ping may not notify anyone)"))
         else:
-            log(f"{feature}: ready in #{found['name']}.")
+            log(f"{feature}: {'allowed' if feature == 'replies' else 'ready'} in #{found['name']}.")
         if not blocking:
             ready[feature] = found["id"]
     return ready
@@ -485,6 +489,14 @@ def main():
             log(f"Newest comments found: {len(get_comments(api_key, yt_channel))}.")
         except RuntimeError as e:
             warn(f"Could not read comments: {e}")
+        if not login():
+            log("YouTube replies: NOT SET UP. Add the secret YT_REPLY_REFRESH_TOKEN (README, 'Reply on YouTube from Discord').")
+        else:
+            try:
+                sign_in(login(), yt_channel)
+                log("YouTube replies: the login works and may write comments.")
+            except (LoginProblem, Temporary) as e:
+                warn(f"YouTube replies: {e}")
         videos = get_all_videos(api_key, uploads)
         log(f"{len(videos)} public videos, the oldest from {videos[-1]['published'][:10]}." if videos else "No public videos.")
         log("This month so far: " + json.dumps(month_data(month_start(moment), moment.astimezone(RIYADH) + timedelta(days=1),
@@ -593,11 +605,23 @@ def main():
         new = [c for c in reversed(found) if c["id"] not in seen and parse_time(c["published"]) > since]
         show = [c for c in new if c["author_id"] != yt_channel and not is_blocked(c)]
         skipped = {c["id"] for c in new} - {c["id"] for c in show}
-        batch = show[:MAX_COMMENTS]
-        if batch:
-            post_comments(token, ready["comments"], api_key, batch)
-            log(f"Posted {len(batch)} new comment(s).")
-        memory["seen"] = (memory["seen"] + [c["id"] for c in new if c in batch or c["id"] in skipped])[-300:]
+        memory["seen"] = (memory["seen"] + sorted(skipped))[-300:]
+        for i, c in enumerate(show[:MAX_COMMENTS]):   # each in its own message, so it can be replied to
+            if i:
+                time.sleep(1.1)                       # Discord takes 5 messages per 5 seconds
+            post_comments(token, ready["comments"], api_key, [c])
+            memory["seen"] = (memory["seen"] + [c["id"]])[-300:]
+            save_state(state)
+            log("Posted a new comment.")
+
+    def replies():
+        if "replies" not in ready or not login():
+            state.pop("replies", None)
+            return
+        sent = send_replies(token, server["server"], ready["replies"], yt_channel, state.setdefault("replies", {}),
+                            moment, lambda: save_state(state))
+        if sent:
+            log(f"Answered {sent} comment(s) on YouTube.")
 
     def top():
         memory = state.get("comments")
@@ -665,7 +689,7 @@ def main():
 
     if history != load_state(HISTORY_FILE):
         save_state(history, HISTORY_FILE)
-    for feature, job in (("video milestones", video_goals), ("video birthdays", birthday), ("monthly report", month), ("fans", fans), ("party", party), ("recap", recap), ("poll", poll), ("comments", comments), ("top comments", top)):
+    for feature, job in (("video milestones", video_goals), ("video birthdays", birthday), ("monthly report", month), ("fans", fans), ("party", party), ("recap", recap), ("poll", poll), ("comments", comments), ("top comments", top), ("YouTube replies", replies)):
         attempt(feature, job)
     for p in problems:
         warn(p + " (will try again next run)")

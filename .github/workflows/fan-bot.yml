@@ -1,6 +1,6 @@
 name: Fan bot
 
-# Milestone party, weekly recap, weekly poll and the YouTube comment wall.
+# Milestone party, weekly recap, weekly poll, the YouTube comment wall and replying to it from Discord.
 # Runs right after your "YouTube to Discord" bot finishes (every 5 minutes),
 # so you don't need another cron-job.org job. You can also run it by hand.
 on:
@@ -48,6 +48,10 @@ jobs:
           FANS_CHANNEL_ID: ${{ vars.FANS_CHANNEL_ID }}
           MONTH_CHANNEL_ID: ${{ vars.MONTH_CHANNEL_ID }}
           COMMENTS_BLOCK_WORDS: ${{ vars.COMMENTS_BLOCK_WORDS }}
+          YT_OAUTH_CLIENT_ID: ${{ secrets.YT_OAUTH_CLIENT_ID }}
+          YT_OAUTH_CLIENT_SECRET: ${{ secrets.YT_OAUTH_CLIENT_SECRET }}
+          YT_REPLY_REFRESH_TOKEN: ${{ secrets.YT_REPLY_REFRESH_TOKEN }}
+          REPLY_USER_IDS: ${{ vars.REPLY_USER_IDS }}
           MODE: ${{ inputs.mode }}
         run: python3 fan_bot.py
 
