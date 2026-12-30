@@ -35,7 +35,8 @@ jobs:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           YT_OAUTH_CLIENT_ID: ${{ secrets.YT_OAUTH_CLIENT_ID }}
           YT_OAUTH_CLIENT_SECRET: ${{ secrets.YT_OAUTH_CLIENT_SECRET }}
-          YT_OAUTH_REFRESH_TOKEN: ${{ secrets.YT_OAUTH_REFRESH_TOKEN }}
+          # the reply login can read too, so one login is enough for both bots
+          YT_OAUTH_REFRESH_TOKEN: ${{ secrets.YT_REPLY_REFRESH_TOKEN || secrets.YT_OAUTH_REFRESH_TOKEN }}
           EVENTS_SERVER_IDS: ${{ vars.EVENTS_SERVER_IDS }}
           EVENT_NAME: ${{ vars.EVENT_NAME }}
           EVENT_DESCRIPTION: ${{ vars.EVENT_DESCRIPTION }}

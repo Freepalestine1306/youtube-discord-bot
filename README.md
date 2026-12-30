@@ -199,7 +199,9 @@ In **#comments**, use Discord's **Reply** on a comment the bot posted, and the b
 6. In Discord, the bot needs **View Channel, Send Messages, Read Message History** and **Add Reactions** in #comments.
 7. **Test:** Actions → **Fan bot** → **Run workflow** → `check`. The log should say *"the login works and may write comments"*.
 
-To turn it off, delete the secret. To take the permission back on Google's side: myaccount.google.com/connections.
+Once `YT_REPLY_REFRESH_TOKEN` is there, the Discord events use it too, so there is only one login to keep working. If it stops, make a new token and put it in that one secret.
+
+To turn replies off, delete the secret (the events then use `YT_OAUTH_REFRESH_TOKEN` again). Removing "YouPepsi bot" at myaccount.google.com/connections stops **every** token at once, so both bots need a new one after that.
 
 **Test:** Actions → **Fan bot** → **Run workflow**. `check` looks at the setup and posts nothing; the others post a test without pinging. What it remembers is in `fan_state.json`.
 
