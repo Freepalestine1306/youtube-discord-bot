@@ -163,9 +163,22 @@ def read_new(token, channel, after):
 
 
 def comments_in(post):
-    """The YouTube comments that a post on the wall shows."""
+    """The YouTube comments that a post on the wall shows, top to bottom (None for one without a link)."""
     links = [COMMENT_LINK.search(e.get("description") or "") for e in post.get("embeds", [])]
-    return [m[1] for m in links if m]
+    return [m and m[1] for m in links] if any(links) else []
+
+
+def pick(comments, text):
+    """(comment, text). A post with several comments, like the top 5, needs the number of the one that is meant."""
+    if len(comments) == 1:
+        return comments[0], text
+    m = re.match(r"#?(\d{1,2})(?:[.):,-]+\s*|\s+)(?=\S)", text)
+    if not m or not 1 <= int(m[1]) <= len(comments):
+        raise Refused(f"that post has {len(comments)} comments in it. Reply again and start with the number of the one "
+                      "you mean, counting from the top, like this: `2 thank you!`")
+    if not comments[int(m[1]) - 1]:
+        raise Refused("I can't find that comment on YouTube")
+    return comments[int(m[1]) - 1], text[m.end():]
 
 
 def react(token, channel, message, emoji):
@@ -221,15 +234,13 @@ def send_replies(token, guild_id, channel, yt_channel, memory, moment, save):
     sent = 0
     for m in replies[:MAX_REPLIES]:
         try:
-            targets, text = m["comments"], for_youtube(m)
-            if len(targets) > 1:
-                raise Refused("that post has more than one comment in it, so I don't know which one you mean. "
-                              "Reply to a post with just one comment")
+            text = for_youtube(m)
             if not m.get("content") and not m.get("attachments") and not m.get("sticker_items"):
                 raise Refused("I can't read that message. Reply again and leave the **@ ON** next to the message box")
             if not text:
                 raise Refused("YouTube replies can only have words and normal emojis")
-            answer_comment(access, yt_channel, targets[0], text, sent_at(m["id"]))
+            target, text = pick(m["comments"], text)
+            answer_comment(access, yt_channel, target, text, sent_at(m["id"]))
         except Refused as e:
             react(token, channel, m["id"], "❌")
             tell(token, channel, m["id"], f"❌ Not posted on YouTube: {e}.")

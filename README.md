@@ -186,6 +186,7 @@ In **#comments**, use Discord's **Reply** on a comment the bot posted, and the b
 
 * Only the **server owner** can do this. Anyone else's replies stay in Discord. To let someone else answer as your channel, put their Discord user ID in the variable `REPLY_USER_IDS` (comma-separated).
 * Leave the **@ ON** when you reply, or the bot can't read the message.
+* On a post with several comments (like the top 5), start with the number of the one you mean, counting from the top: `2 thank you!` The number isn't posted.
 * Only words and normal emojis go to YouTube. Pictures, stickers and server emojis are left out.
 * Editing or deleting the message in Discord later doesn't change YouTube.
 
