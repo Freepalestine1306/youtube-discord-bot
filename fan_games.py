@@ -29,6 +29,8 @@ SIZES = ["oardefault", "maxresdefault", "sddefault", "hqdefault"]   # the first 
 NUMBERS = ["1️⃣", "2️⃣", "3️⃣", "4️⃣"]
 BLUE, GOLD = 0x16AAFA, 0xFFD84A
 GUESS_HOURS = 24
+GAMES = {"among us": r"amou?ng ?us", "fortnite": r"fortnite|box ?fight", "rocket league": r"rocket ?league",
+         "stumble guys": r"stumble", "clash royale": r"clash", "roblox": r"roblox", "minecraft": r"minecraft"}
 VIDEO_FILE = re.compile(r"(?i)\.(mp4|mov|webm|mkv|avi|m4v)$")
 READS_MESSAGES = 1 << 18 | 1 << 19   # the app flags for "Message Content Intent"
 
@@ -130,6 +132,12 @@ def short_title(title):
     return title if len(title) <= 55 else title[:54].rstrip() + "…"
 
 
+def game_of(title):
+    """Which game a video is about, or None. Two videos of one game look too much alike to tell apart."""
+    title = title.lower()
+    return next((name for name, known_as in GAMES.items() if re.search(known_as, title)), None)
+
+
 def make_puzzle(videos, used, seed):
     """(video, four titles, which one is right). None if there aren't four different titles."""
     rng = random.Random(seed)
@@ -143,7 +151,10 @@ def make_puzzle(videos, used, seed):
         return None
     fresh = [v for v in known if v["id"] not in used] or known
     video = rng.choice(fresh)
-    options = rng.sample([v for v in known if v["id"] != video["id"]], 3) + [video]
+    others = [v for v in known if v["id"] != video["id"]]
+    game = game_of(video["title"])
+    unlike = [v for v in others if not game or game_of(v["title"]) != game]
+    options = rng.sample(unlike if len(unlike) >= 3 else others, 3) + [video]
     rng.shuffle(options)
     return video, [o["name"] for o in options], options.index(video)
 
@@ -159,11 +170,20 @@ def get_thumbnail(video_id):
     raise RuntimeError(f"No thumbnail for {video_id}")
 
 
-def post_guess(token, channel, puzzle, seed, test=False):
-    """Returns what is needed to give the answer later."""
-    from guess_image import render_guess
-    video, options, right = puzzle
-    picture = render_guess(get_thumbnail(video["id"]), random.Random(seed))
+def post_guess(token, channel, videos, used, seed, test=False):
+    """Returns what is needed to give the answer later, or None if there aren't enough different videos."""
+    from guess_image import is_fair, render_guess
+    skip = []
+    for _ in range(10):   # another video when the thumbnail gives nothing to guess from
+        puzzle = make_puzzle(videos, used + skip, f"{seed}/{len(skip)}")
+        if not puzzle:
+            return None
+        video, options, right = puzzle
+        thumbnail = get_thumbnail(video["id"])
+        if is_fair(thumbnail):
+            break
+        skip.append(video["id"])
+    picture = render_guess(thumbnail, random.Random(seed))
     first = say(token, channel, {
         "content": f"{'🧪 Test: ' if test else ''}🔍 **Which YouPepsi video is this from?** Vote below!"
                    + (f"\nAnswer: ||{escape_markdown(options[right])}||" if test else " The answer comes tomorrow."),

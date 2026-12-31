@@ -44,7 +44,7 @@ from datetime import datetime, timedelta, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from sub_counter import DiscordError, discord, discord_with_file, env, log  # noqa: E402
 from thank_you_bot import api_get, escape_markdown, get_channel, get_video_ids  # noqa: E402
-from fan_games import (answers_to_us, best_clip, can_read_messages, make_puzzle, post_answer, post_clip, post_guess,  # noqa: E402
+from fan_games import (answers_to_us, best_clip, can_read_messages, post_answer, post_clip, post_guess,  # noqa: E402
                        post_question)
 from youtube_reply import LoginProblem, Temporary, login, send_replies, sign_in  # noqa: E402
 
@@ -578,11 +578,9 @@ def main():
             else:
                 videos = get_all_videos(api_key, uploads)
                 if mode == "guess":
-                    puzzle = make_puzzle(videos, state.get("guess", {}).get("used", []), moment.isoformat())
-                    if not puzzle:
+                    if not post_guess(token, channel, videos, state.get("guess", {}).get("used", []), moment.isoformat(), test=True):
                         log("Needs at least four videos with different titles.")
                         return 0
-                    post_guess(token, channel, puzzle, moment.isoformat(), test=True)
                 elif mode == "poll":
                     post_poll(token, ready[mode], videos, moment, test=True)
                 elif mode == "video":
@@ -718,13 +716,12 @@ def main():
         slot = max(last_slot(moment, day, GUESS_HOUR) for day in GUESS_DAYS)
         if memory.get("open") or slot <= parse_time(memory["time"]):
             return
-        puzzle = make_puzzle(get_all_videos(api_key, uploads), memory["used"], slot.isoformat())
-        if puzzle:
-            memory["open"] = dict(post_guess(token, ready["guess"], puzzle, slot.isoformat()), channel=ready["guess"],
-                                  answer_at=(moment + timedelta(hours=24)).isoformat())
-            memory["used"] = (memory["used"] + [puzzle[0]["id"]])[-60:]
+        game = post_guess(token, ready["guess"], get_all_videos(api_key, uploads), memory["used"], slot.isoformat())
+        if game:
+            memory["open"] = dict(game, channel=ready["guess"], answer_at=(moment + timedelta(hours=24)).isoformat())
+            memory["used"] = (memory["used"] + [game["video"]])[-60:]
         memory["time"] = moment.isoformat()
-        log("Posted a Guess the video." if puzzle else "Not enough different videos for Guess the video.")
+        log("Posted a Guess the video." if game else "Not enough different videos for Guess the video.")
 
     def clip():
         if "clip" not in ready or "fan clips" not in ready:

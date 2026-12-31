@@ -10,6 +10,15 @@ WIDTH, HEIGHT, BAR, EDGE = 800, 450, 92, 10
 NAVY, BLUE, YELLOW = (16, 24, 48), (22, 170, 250), (255, 216, 74)
 
 
+def is_fair(thumbnail):
+    """False for thumbnails nobody could guess: only the blue YouPepsi logo, or almost all black."""
+    small = Image.open(io.BytesIO(thumbnail)).convert("RGB").resize((48, 48))
+    colours = list(small.getdata())
+    logo = sum(b > 200 and 120 < g < 215 and r < 130 for r, g, b in colours)
+    black = sum(max(c) < 45 for c in colours)
+    return max(logo, black) < .72 * len(colours)
+
+
 def pick_spot(picture, rng):
     """A small 16:9 part of the picture with something to see in it, not a plain wall or a black bar."""
     w, h = picture.size
