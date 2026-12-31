@@ -175,17 +175,21 @@ Runs after each "YouTube to Discord" run and posts as the counter bot (`SUB_COUN
 * **Monthly report:** on the 1st at 3 PM in **#announcements**: an animated GIF (`month_gif.py`) with last month's real numbers: subs, views, uploads, likes, comments, your sub chart, videos per month and the best video.
 * **Comment wall:** new YouTube comments in **#comments**, each in its own message. Make that channel to turn it on. Links are removed and comments with swear words are skipped.
 * **Top comments:** Sundays at 3 PM in **#comments**: the 5 most-liked comments from the past 7 days.
+* **Fan answers:** when a fan writes under a YouTube comment where YouPepsi said something, it shows up in **#comments** too. You can answer it from Discord like any other comment.
+* **Question of the day:** every day at 5 PM in **#general**. The questions are in `questions.txt`, one per line, so you can add your own. A line like `08-17: ...` is asked on that date.
+* **Guess the video:** Mondays and Wednesdays at 6 PM in **#general**: a zoomed-in part of one of your thumbnails and a poll with 4 titles. A day later the bot posts the answer and who got it right.
+* **Fan clip of the week:** Saturdays at 5 PM: the clip in **#fan-clips** that the most people reacted to goes in **#clips-and-highlights**, and the winner gets pinged. Your own clips don't count. For this, turn on **Message Content Intent**: discord.com/developers/applications → your bot → **Bot** → *Message Content Intent*. Without it the bot can't tell a clip from a normal message, so any message with reactions may win.
 
-Channels are found by name. To use another one, set its ID as the variable `MILESTONE_CHANNEL_ID`, `RECAP_CHANNEL_ID`, `POLL_CHANNEL_ID`, `COMMENTS_CHANNEL_ID`, `VIDEO_MILESTONE_CHANNEL_ID`, `BIRTHDAY_CHANNEL_ID`, `FANS_CHANNEL_ID` or `MONTH_CHANNEL_ID` (`off` turns that feature off). `COMMENTS_BLOCK_WORDS` (comma-separated) blocks extra words.
+Channels are found by name. To use another one, set its ID as the variable `MILESTONE_CHANNEL_ID`, `RECAP_CHANNEL_ID`, `POLL_CHANNEL_ID`, `COMMENTS_CHANNEL_ID`, `VIDEO_MILESTONE_CHANNEL_ID`, `BIRTHDAY_CHANNEL_ID`, `FANS_CHANNEL_ID`, `MONTH_CHANNEL_ID`, `QUESTION_CHANNEL_ID`, `GUESS_CHANNEL_ID`, `CLIP_CHANNEL_ID` or `FAN_CLIPS_CHANNEL_ID` (where fans post their clips) (`off` turns that feature off). `COMMENTS_BLOCK_WORDS` (comma-separated) blocks extra words.
 
-**Permissions for the bot's role:** Send Messages, Embed Links, Attach Files, Create Polls, and Mention @everyone, @here and All Roles (for the party ping).
+**Permissions for the bot's role:** Send Messages, Embed Links, Attach Files, Create Polls, Read Message History, and Mention @everyone, @here and All Roles (for the party ping).
 
 #### Reply on YouTube from Discord (youtube_reply.py)
 
 In **#comments**, use Discord's **Reply** on a comment the bot posted, and the bot puts your text under that comment on YouTube, as your channel. It takes up to about 6 minutes, then the bot reacts with ✅ (or ❌ and says why).
 
 * Only the **server owner** can do this. Anyone else's replies stay in Discord. To let someone else answer as your channel, put their Discord user ID in the variable `REPLY_USER_IDS` (comma-separated).
-* Leave the **@ ON** when you reply, or the bot can't read the message.
+* Leave the **@ ON** when you reply, or the bot can't read the message. (Not needed when *Message Content Intent* is on.)
 * On a post with several comments (like the top 5), start with the number of the one you mean, counting from the top: `2 thank you!` The number isn't posted.
 * Only words and normal emojis go to YouTube. Pictures, stickers and server emojis are left out.
 * Editing or deleting the message in Discord later doesn't change YouTube.

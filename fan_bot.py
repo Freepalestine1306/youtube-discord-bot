@@ -12,6 +12,10 @@ YouPepsi fan bot: extras for the Discord server.
   Comment wall      new YouTube comments              -> posted in #comments (make that channel to turn it on)
   Top comments      every Sunday 3 PM (Riyadh)        -> the week's 5 most-liked comments in #comments
   YouTube replies   the owner replies to a comment in #comments -> posted under it on YouTube (youtube_reply.py)
+  Fan answers       a fan answers YouPepsi on YouTube -> posted in #comments, can be replied to as well
+  Question          every day 5 PM                    -> question of the day in #general (questions.txt)
+  Guess the video   Monday and Wednesday 6 PM         -> zoomed-in thumbnail and a poll in #general, answer a day later
+  Fan clip          every Saturday 5 PM               -> the most-reacted clip from #fan-clips in #clips-and-highlights
 
 Runs after each "YouTube to Discord" run (.github/workflows/fan-bot.yml). It posts
 as the counter bot (secret SUB_COUNTER_BOT_TOKEN) and remembers things in fan_state.json. Daily sub counts
@@ -20,11 +24,13 @@ for the chart are in sub_history.json.
 Channels are found by name. To use another channel, set its ID in a GitHub variable:
   MILESTONE_CHANNEL_ID  RECAP_CHANNEL_ID  POLL_CHANNEL_ID  COMMENTS_CHANNEL_ID
   VIDEO_MILESTONE_CHANNEL_ID  BIRTHDAY_CHANNEL_ID  FANS_CHANNEL_ID  MONTH_CHANNEL_ID
+  QUESTION_CHANNEL_ID  GUESS_CHANNEL_ID  CLIP_CHANNEL_ID  FAN_CLIPS_CHANNEL_ID (where fans post them)
 The value "off" turns that feature off.
 COMMENTS_BLOCK_WORDS (comma-separated) hides comments with those words.
 
 MODE: "" = normal, "check" = look at the setup and post nothing,
-      "party" / "recap" / "poll" / "comments" / "top" / "video" / "birthday" / "fans" / "month" = post a test of that one, without pinging.
+      "party" / "recap" / "poll" / "comments" / "top" / "video" / "birthday" / "fans" / "month" /
+      "answers" / "question" / "guess" / "clip" = post a test of that one, without pinging.
 """
 
 import json
@@ -38,6 +44,8 @@ from datetime import datetime, timedelta, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from sub_counter import DiscordError, discord, discord_with_file, env, log  # noqa: E402
 from thank_you_bot import api_get, escape_markdown, get_channel, get_video_ids  # noqa: E402
+from fan_games import (answers_to_us, best_clip, can_read_messages, post_answer, post_clip, post_guess,  # noqa: E402
+                       post_question)
 from youtube_reply import LoginProblem, Temporary, login, send_replies, sign_in  # noqa: E402
 
 STATE_FILE = os.environ.get("FAN_STATE_FILE", "fan_state.json")
@@ -50,6 +58,9 @@ TOP_COMMENTS = 5
 VIEW_GOALS = [1_000, 5_000, 10_000, 25_000, 50_000, 100_000, 250_000, 500_000, 1_000_000]
 BIRTHDAY_HOUR, FANS_HOUR = 16, 15
 FANS, FAN_MIN_COMMENTS = 3, 2
+QUESTION_HOUR = 17
+GUESS_DAYS, GUESS_HOUR = (0, 2), 18   # Monday and Wednesday 6 PM, the answer a day later
+CLIP_DAY, CLIP_HOUR = 5, 17           # Saturday 5 PM
 MAX_COMMENTS = 10                # per run; the rest wait for the next run
 BLUE, GOLD = 0x16AAFA, 0xFFD84A
 NUMBERS = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣"]
@@ -65,6 +76,10 @@ FEATURES = {  # name -> (variable, channel name, permissions it needs there)
     "month": ("MONTH_CHANNEL_ID", "announcements", ["View Channel", "Send Messages", "Embed Links", "Attach Files"]),
     "comments": ("COMMENTS_CHANNEL_ID", "comments", ["View Channel", "Send Messages", "Embed Links"]),
     "replies": ("COMMENTS_CHANNEL_ID", "comments", ["View Channel", "Send Messages", "Read Message History", "Add Reactions"]),
+    "question": ("QUESTION_CHANNEL_ID", "general", ["View Channel", "Send Messages", "Embed Links"]),
+    "guess": ("GUESS_CHANNEL_ID", "general", ["View Channel", "Send Messages", "Embed Links", "Attach Files", "Create Polls"]),
+    "clip": ("CLIP_CHANNEL_ID", "clips-and-highlights", ["View Channel", "Send Messages", "Embed Links"]),
+    "fan clips": ("FAN_CLIPS_CHANNEL_ID", "fan-clips", ["View Channel", "Read Message History"]),
 }
 PERMISSION_BITS = {"Administrator": 3, "Add Reactions": 6, "View Channel": 10, "Send Messages": 11, "Embed Links": 14,
                    "Attach Files": 15, "Read Message History": 16, "Mention Everyone": 17, "Create Polls": 49}
@@ -184,15 +199,19 @@ def get_all_videos(api_key, uploads):
     return sorted(videos, key=lambda v: v["published"], reverse=True)
 
 
+def newest_threads(api_key, channel_id, page=None, part="snippet,replies"):
+    """The 100 newest comments on the channel's videos, with some of the replies to each."""
+    return api_get("commentThreads", api_key, part=part, allThreadsRelatedToChannelId=channel_id, order="time",
+                   maxResults=100, textFormat="plainText", **({"pageToken": page} if page else {}))
+
+
 def get_comments(api_key, channel_id, since=None):
     """Newest top-level comments on the channel's videos, newest first.
 
-    One page (50), or with `since` every page back to that time (up to 1,000 comments)."""
+    One page (100), or with `since` every page back to that time (up to 1,000 comments)."""
     comments, page = [], None
     for _ in range(10 if since else 1):
-        data = api_get("commentThreads", api_key, part="snippet", allThreadsRelatedToChannelId=channel_id,
-                       order="time", maxResults=100 if since else 50, textFormat="plainText",
-                       **({"pageToken": page} if page else {}))
+        data = newest_threads(api_key, channel_id, page, "snippet")
         comments += read_comments(data)
         page = data.get("nextPageToken")
         if not page or not since or parse_time(comments[-1]["published"]) < since:
@@ -425,7 +444,10 @@ def post_comments(token, channel, api_key, comments, test=False, top=False):
              "timestamp": c["published"]}
         if (c["avatar"] or "").startswith("https://"):
             e["author"]["icon_url"] = c["avatar"]
-        if c["video"]:
+        if c.get("answer_to"):
+            ours = " ".join(c["answer_to"].split())
+            e["description"] += f"\n\n↩️ answering your “{clean_comment(ours if len(ours) <= 100 else ours[:99] + '…')}”"
+        if c["video"]:   # the link has to stay at the very end, youtube_reply.py looks for it there
             e["description"] += (f"\n\non [{escape_markdown(titles.get(c['video'], 'this video'))}]"
                                  f"(https://www.youtube.com/watch?v={c['video']}&lc={c['id']})")
         embeds.append(e)
@@ -486,9 +508,19 @@ def main():
 
     if mode == "check":
         try:
-            log(f"Newest comments found: {len(get_comments(api_key, yt_channel))}.")
+            threads = newest_threads(api_key, yt_channel)
+            log(f"Newest comments found: {len(read_comments(threads))}. "
+                f"Fan answers to YouPepsi: {len(answers_to_us(api_key, yt_channel, threads, {})[0])}.")
         except RuntimeError as e:
             warn(f"Could not read comments: {e}")
+        try:
+            log("Message Content Intent: " + ("on." if can_read_messages(token) else "OFF. Turn it on so the fan clip "
+                "only counts real clips: discord.com/developers -> your bot -> Bot -> Message Content Intent."))
+            if "fan clips" in ready:
+                best = best_clip(token, server["server"], ready["fan clips"], moment)
+                log(f"Best fan clip this week: {best[1]} people reacted." if best else "No fan clip with reactions this week.")
+        except DiscordError as e:
+            warn(f"fan clips: Discord said {e.status}: {e.body[:200]}")
         if not login():
             log("YouTube replies: NOT SET UP. Add the secret YT_REPLY_REFRESH_TOKEN (README, 'Reply on YouTube from Discord').")
         else:
@@ -505,7 +537,8 @@ def main():
         return 0
 
     if mode:
-        if (channel := ready.get("comments" if mode == "top" else mode)) is None:
+        if (channel := ready.get("comments" if mode in ("top", "answers") else mode)) is None \
+                or mode == "clip" and "fan clips" not in ready:
             log(f"Can't test {mode} until it is set up (see above).")
             return 1
         try:
@@ -521,6 +554,20 @@ def main():
                     log("No comment from the past 7 days has a like yet, so there is nothing to show.")
                     return 0
                 post_comments(token, channel, api_key, best, test=True, top=True)
+            elif mode == "answers":
+                found = [c for c in answers_to_us(api_key, yt_channel, newest_threads(api_key, yt_channel), {})[0] if not is_blocked(c)]
+                if not found:
+                    log("No fan has answered YouPepsi on YouTube yet, so there is nothing to show.")
+                    return 0
+                post_comments(token, channel, api_key, found[-1:], test=True)
+            elif mode == "question":
+                post_question(token, channel, today, state.get("question", {}).get("next", 0), test=True)
+            elif mode == "clip":
+                best = best_clip(token, server["server"], ready["fan clips"], moment)
+                if not best:
+                    log("No clip from a fan with a reaction in #fan-clips this week, so there is nothing to show.")
+                    return 0
+                post_clip(token, channel, server["server"], ready["fan clips"], *best, test=True)
             elif mode == "fans":
                 start = moment - timedelta(days=30)
                 fans = top_fans(get_comments(api_key, yt_channel, since=start), yt_channel, start, moment)
@@ -530,7 +577,11 @@ def main():
                 post_fans(token, channel, fans, moment.astimezone(RIYADH), test=True)
             else:
                 videos = get_all_videos(api_key, uploads)
-                if mode == "poll":
+                if mode == "guess":
+                    if not post_guess(token, channel, videos, state.get("guess", {}).get("used", []), moment.isoformat(), test=True):
+                        log("Needs at least four videos with different titles.")
+                        return 0
+                elif mode == "poll":
                     post_poll(token, ready[mode], videos, moment, test=True)
                 elif mode == "video":
                     best = max(videos, key=lambda v: v["views"])
@@ -545,6 +596,9 @@ def main():
                                subs, views, videos, moment, history, test=True)
         except DiscordError as e:
             log(f"Discord said {e.status}: {e.body[:300]}")
+            return 1
+        except (RuntimeError, urllib.error.URLError, TimeoutError) as e:
+            log(f"That didn't work: {e}")
             return 1
         log(f"Sent a test {mode}.")
         return 0
@@ -591,11 +645,18 @@ def main():
         state["poll"] = moment.isoformat()
         log("Posted the weekly poll." if posted else "Not enough videos for a poll.")
 
+    threads = {}   # fetched once per run, for the comment wall and the fan answers
+
+    def newest():
+        if not threads:
+            threads.update(newest_threads(api_key, yt_channel))
+        return threads
+
     def comments():
         if "comments" not in ready:
             state.pop("comments", None)  # starts fresh when it's turned on, without old comments flooding in
             return
-        found = get_comments(api_key, yt_channel)
+        found = read_comments(newest())
         if "comments" not in state:
             state["comments"] = {"since": moment.isoformat(), "seen": [], "top": moment.isoformat()}
             log("Comment wall is on. New comments from now on get posted.")
@@ -613,6 +674,65 @@ def main():
             memory["seen"] = (memory["seen"] + [c["id"]])[-300:]
             save_state(state)
             log("Posted a new comment.")
+
+    def answers():
+        if "comments" not in ready:
+            state.pop("answers", None)
+            return
+        memory = state.setdefault("answers", {"since": moment.isoformat(), "seen": {}, "counts": {}})
+        since = max(parse_time(memory["since"]), moment - timedelta(days=3))
+        found, counts = answers_to_us(api_key, yt_channel, newest(), memory["counts"])
+        new = [c for c in found if c["id"] not in memory["seen"] and parse_time(c["published"]) > since and not is_blocked(c)]
+        for i, c in enumerate(new[:MAX_COMMENTS]):
+            time.sleep(1.1 if i else .5)
+            post_comments(token, ready["comments"], api_key, [c])
+            memory["seen"][c["id"]] = c["published"]
+            save_state(state)
+            log("Posted a fan's answer.")
+        if len(new) <= MAX_COMMENTS:
+            memory["counts"].update(counts)
+        if new:   # forget what is too old to come up again
+            memory["seen"] = {i: t for i, t in memory["seen"].items() if parse_time(t) > since}
+
+    def question():
+        if "question" not in ready or moment.astimezone(RIYADH).hour < QUESTION_HOUR:
+            return
+        memory = state.get("question", {"day": "", "next": 0})
+        if memory["day"] == today.isoformat():
+            return
+        state["question"] = {"day": today.isoformat(), "next": post_question(token, ready["question"], today, memory["next"])}
+        log("Posted the question of the day.")
+
+    def guess():
+        if "guess" not in ready:
+            return
+        memory = state.setdefault("guess", {"time": moment.isoformat(), "used": []})
+        game = memory.get("open")
+        if game and moment >= parse_time(game["answer_at"]):
+            post_answer(token, game["channel"], game)
+            del memory["open"]
+            save_state(state)
+            log("Posted the answer to Guess the video.")
+        slot = max(last_slot(moment, day, GUESS_HOUR) for day in GUESS_DAYS)
+        if memory.get("open") or slot <= parse_time(memory["time"]):
+            return
+        game = post_guess(token, ready["guess"], get_all_videos(api_key, uploads), memory["used"], slot.isoformat())
+        if game:
+            memory["open"] = dict(game, channel=ready["guess"], answer_at=(moment + timedelta(hours=24)).isoformat())
+            memory["used"] = (memory["used"] + [game["video"]])[-60:]
+        memory["time"] = moment.isoformat()
+        log("Posted a Guess the video." if game else "Not enough different videos for Guess the video.")
+
+    def clip():
+        if "clip" not in ready or "fan clips" not in ready:
+            return
+        if last_slot(moment, CLIP_DAY, CLIP_HOUR) <= parse_time(state.setdefault("clip", moment.isoformat())):
+            return
+        best = best_clip(token, server["server"], ready["fan clips"], moment)
+        if best:
+            post_clip(token, ready["clip"], server["server"], ready["fan clips"], *best)
+        state["clip"] = moment.isoformat()
+        log("Posted the fan clip of the week." if best else "No fan clip with reactions this week.")
 
     def replies():
         if "replies" not in ready or not login():
@@ -689,7 +809,8 @@ def main():
 
     if history != load_state(HISTORY_FILE):
         save_state(history, HISTORY_FILE)
-    for feature, job in (("video milestones", video_goals), ("video birthdays", birthday), ("monthly report", month), ("fans", fans), ("party", party), ("recap", recap), ("poll", poll), ("comments", comments), ("top comments", top), ("YouTube replies", replies)):
+    for feature, job in (("video milestones", video_goals), ("video birthdays", birthday), ("monthly report", month), ("fans", fans), ("party", party), ("recap", recap), ("poll", poll), ("comments", comments), ("fan answers", answers), ("top comments", top), ("YouTube replies", replies),
+                         ("question of the day", question), ("guess the video", guess), ("fan clip", clip)):
         attempt(feature, job)
     for p in problems:
         warn(p + " (will try again next run)")
