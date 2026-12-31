@@ -2,7 +2,7 @@
 """
 Things for fans to join in with. fan_bot.py calls these at the right times.
 
-  Question of the day   the next line of questions.txt
+  Question of the day   the next line of questions.txt; a day later the answer that the most people reacted to
   Fan clip of the week  the clip in #fan-clips that the most people reacted to
   Guess the video       a zoomed-in thumbnail and a poll; the answer and the winners a day later
   Fans answering back   a fan writes under a YouTube comment thread where YouPepsi said something
@@ -72,8 +72,57 @@ def post_question(token, channel, day, number, test=False):
         question, number = bank[number % len(bank)], (number + 1) % len(bank)
     say(token, channel, {"content": "🧪 Test" if test else "", "embeds": [{
         "title": "❓ Question of the day", "description": f"## {question}"[:4000], "color": BLUE,
-        "footer": {"text": "Answer in the chat 👇"}}]})
+        "footer": {"text": "Reply to this message with your answer 👇 The one with the most reactions wins!"}}]})
     return number
+
+
+def best_answer(token, guild_id, channel, since, blocked, test=False):
+    """(question, message, how many people reacted) for the best reply to the last question since a time, or None.
+
+    A test also counts test questions and the owner's own answers, so there is something to see."""
+    chat = read_new(token, channel, snowflake(since))
+    me = discord("GET", "users/@me", token)["id"]
+    asked = [m for m in chat if m["author"]["id"] == me and (test or "Test" not in (m.get("content") or ""))
+             and any("Question of the day" in (e.get("title") or "") for e in m.get("embeds") or [])]
+    if not asked:
+        return None
+    owner = None if test else discord("GET", f"guilds/{guild_id}", token)["owner_id"]
+    answers = [m for m in chat if (m.get("message_reference") or {}).get("message_id") == asked[-1]["id"] and m.get("reactions")
+               and not m["author"].get("bot") and m["author"]["id"] != owner and (m.get("content") or "").strip() and not blocked(m)]
+    best = most_reacted(token, channel, answers)
+    return best and (re.sub(r"^#+ ", "", asked[-1]["embeds"][0].get("description") or ""), *best)
+
+
+def post_best_answer(token, channel, guild_id, question, answer, text, people, test=False):
+    fan = answer["author"]["id"]
+    quote = "\n".join("> " + line for line in text.splitlines() if line.strip())
+    say(token, channel, {
+        "content": f"{'🧪 Test: ' if test else ''}🏆 **Best answer** goes to <@{fan}>! 🎉",
+        "embeds": [{"title": question[:250], "url": f"https://discord.com/channels/{guild_id}/{channel}/{answer['id']}", "color": GOLD,
+                    "description": f"{quote}\n\n**{people}** {'person' if people == 1 else 'people'} reacted to it"}],
+        "allowed_mentions": {"parse": []} if test else {"users": [fan]}})
+
+
+# ---------------------------------------------------------------- counting reactions
+
+def most_reacted(token, channel, messages):
+    """(message, how many people reacted to it) for the best one, or None.
+
+    One person counts once, however many emojis they used. The writer and bots don't count."""
+    messages = sorted(messages, key=lambda m: sum(r["count"] for r in m["reactions"]), reverse=True)
+    best = None
+    for m in messages[:8]:
+        people = set()
+        for r in m["reactions"][:10]:
+            e = r["emoji"]
+            emoji = urllib.parse.quote(f"{e['name']}:{e['id']}" if e.get("id") else e["name"])
+            for u in discord("GET", f"channels/{channel}/messages/{m['id']}/reactions/{emoji}?limit=100", token):
+                if not u.get("bot") and u["id"] != m["author"]["id"]:
+                    people.add(u["id"])
+            time.sleep(.3)
+        if people and (best is None or len(people) > best[1]):
+            best = m, len(people)
+    return best
 
 
 # ---------------------------------------------------------------- fan clip of the week
@@ -94,21 +143,7 @@ def best_clip(token, guild_id, channel, moment):
     """(message, how many people reacted) for the past week's best clip by a fan, or None."""
     week = read_new(token, channel, snowflake(moment - timedelta(days=7)))
     owner = discord("GET", f"guilds/{guild_id}", token)["owner_id"]
-    clips = [m for m in week if is_clip(m) and m.get("reactions") and m["author"]["id"] != owner]
-    clips.sort(key=lambda m: sum(r["count"] for r in m["reactions"]), reverse=True)
-    best = None
-    for m in clips[:8]:
-        people = set()   # one person counts once, however many emojis they used
-        for r in m["reactions"][:10]:
-            e = r["emoji"]
-            emoji = urllib.parse.quote(f"{e['name']}:{e['id']}" if e.get("id") else e["name"])
-            for u in discord("GET", f"channels/{channel}/messages/{m['id']}/reactions/{emoji}?limit=100", token):
-                if not u.get("bot") and u["id"] != m["author"]["id"]:
-                    people.add(u["id"])
-            time.sleep(.3)
-        if people and (best is None or len(people) > best[1]):
-            best = m, len(people)
-    return best
+    return most_reacted(token, channel, [m for m in week if is_clip(m) and m.get("reactions") and m["author"]["id"] != owner])
 
 
 def post_clip(token, channel, guild_id, source, clip, people, test=False):

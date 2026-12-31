@@ -38,7 +38,7 @@ def pick_spot(picture, rng):
         white = colours[7, 7, 7] / total
         halves = [part.crop((k * 24, 0, k * 24 + 24, 27)).convert("L").getextrema() for k in (0, 1)]
         plain = min(high - low for low, high in halves) < 40   # a black bar or an empty sky on one side
-        spots.append((variety - 4 * max(0, white - .15) - 3 * plain, box))
+        spots.append((variety - 9 * max(0, white - .08) - 3 * plain, box))
     spots.sort(reverse=True)
     return rng.choice(spots[:10])[1]
 
