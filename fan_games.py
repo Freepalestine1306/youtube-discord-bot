@@ -193,9 +193,12 @@ def make_puzzle(videos, used, seed):
         if len(name) >= 4 and key and game_of(v["title"]):
             named.setdefault(key, dict(v, name=name))
     known = list(named.values())[:100]
+    several = [v for v in known if sum(game_of(o["title"]) == game_of(v["title"]) for o in known) >= 2]
+    if len({game_of(v["title"]) for v in several}) >= 2:
+        known = several   # the only video of its game would always stand out
     if len(known) < 4:
         return None
-    fresh = [v for v in known if v["id"] not in used] or known
+    fresh = [v for v in known if v["id"] not in used] or [v for v in known if v["id"] not in used[-15:]] or known
     video = rng.choice(fresh)
     others = [v for v in known if v["id"] != video["id"]]
     by_game = {}

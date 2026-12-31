@@ -13,12 +13,13 @@ NAVY, BLUE, YELLOW = (16, 24, 48), (22, 170, 250), (255, 216, 74)
 
 
 def is_fair(thumbnail):
-    """False for thumbnails nobody could guess: only the blue YouPepsi logo, or almost all black."""
+    """False for thumbnails nobody could guess: only the YouPepsi logo on one colour, or almost all black."""
     small = Image.open(io.BytesIO(thumbnail)).convert("RGB").resize((48, 48))
     colours = list(small.getdata())
-    logo = sum(b > 200 and 120 < g < 215 and r < 130 for r, g, b in colours)
     black = sum(max(c) < 45 for c in colours)
-    return max(logo, black) < .72 * len(colours)
+    top = Counter(c for c in colours if max(c) >= 45).most_common(1)
+    flat = sum(max(abs(a - b) for a, b in zip(c, top[0][0])) < 24 for c in colours) if top else 0
+    return black < .72 * len(colours) and flat < .5 * len(colours)
 
 
 def pick_spot(picture, rng):
