@@ -1,20 +1,20 @@
 thumbnails skipped: 
- 0 ['Clash Royale 2V2 with a unknown teammate!!!!!!!!!!!!!!…', 'Jujutsu Kaisen', 'Onepiece', 'Clash Royale for the first time in the channel (part 1)'] -> Clash Royale for the first time in the channel (part 1)
+ 0 ['I played stumble guys new mode!!!!', 'battle royale', 'Playing fortnite 1v1', 'I played stumble guys for the first time with my siste…'] -> Playing fortnite 1v1
 
- 1 ['I played stumble guys Grand Prix for the first time wi…', 'Amoung us new mode with my sister (part 3)', 'I played among us best crewmate!!!!!!!!!!!', 'I played stumble guys but the worst stumble on earth!!…'] -> I played among us best crewmate!!!!!!!!!!!
+ 1 ['Playing fortnite the Pit', 'Clash Royale skeleton army mode!!!!!!!!!!!!!!!!!', "I Met 16 Players and Now They're GONE 💀", 'I played clash royale but new map!!!!!'] -> I Met 16 Players and Now They're GONE 💀
 
- 2 ['I played among us but with the worst challenge!!!!', 'I played among us hide and seek!!!', 'fortnite crazy red and blue', "I Met 16 Players and Now They're GONE 💀"] -> I played among us but with the worst challenge!!!!
+ 2 ['I played among us but with a controller!!!!!', 'I played among us but with the hardest challenge!!!', 'Clash Royale 2V2 with a unknown teammate!!!!!!!!!!!!!!…', 'Clash royale new mode!!!!! (Part 4)'] -> I played among us but with the hardest challenge!!!
+I played among us best crewmate in Hide n seek!!!!!!!!…; 
+ 3 ['i played among us but best player ever!!!!', 'Jujutsu Kaisen', 'Amoung us for the first time in the channel (part1)', 'Onepiece'] -> Jujutsu Kaisen
 
- 3 ['Fortnite one shot', 'Onepiece', 'Jujutsu Kaisen', 'Finally playing Fortnite battle royale!!!!!'] -> Fortnite one shot
-I played clash royale but the world's best player!!!!; 
- 4 ['I played clash royale but new map!!!!!', 'Jujutsu Kaisen', 'Onepiece', "I played clash royale but the world's best player!!!!"] -> I played clash royale but new map!!!!!
+ 4 ['I played among us but 2 new roles!!!!', 'Onepiece', 'Jujutsu Kaisen', 'I played among us but without talking!!!!!'] -> I played among us but 2 new roles!!!!
 
- 5 ['Jujutsu Kaisen', 'Onepiece', 'I played stumble guys for the first time with my siste…', 'I played stumble guys Grand Prix for the first time wi…'] -> I played stumble guys Grand Prix for the first time wi…
+ 5 ['I played among us best crewmate!!!!!!!!!!!', 'I played among us hide and seek!!!', 'Onepiece', 'Jujutsu Kaisen'] -> I played among us best crewmate!!!!!!!!!!!
 
- 6 ['Clash Royale skeleton army mode!!!!!!!!!!!!!!!!!', 'I played stumble guys new mode!!!!', 'Clash Royale for the first time in the channel (part 1)', 'I played stumble guys with my sister!!!!!!!!!!!!!!!!'] -> I played stumble guys new mode!!!!
+ 6 ["I Met 16 Players and Now They're GONE 💀", 'battle royale', 'Amoung us new mode with my sister (part 3)', 'i played among us but best player ever!!!!'] -> battle royale
+I played among us best crewmate in Hide n seek!!!!!!!!…; 
+ 7 ['I played among us best crewmate in Hide n seek!!!!!!!!…', 'battle royale', 'Playing fortnite the Pit', 'I played among us hide and seek!!!'] -> Playing fortnite the Pit
 
- 7 ['Playing Rocket League', 'I played among us best crewmate!!!!!!!!!!!', 'i played among us but best player ever!!!!', 'Playing fortnite 1v1'] -> Playing Rocket League
-
- 8 ['battle royale', 'Amoung us for the second time in the channel (part2)', 'Playing fortnite the Pit', 'I played among us but without talking!!!!!'] -> Playing fortnite the Pit
+ 8 ['i played among us but best player ever!!!!', 'Onepiece', 'I played among us but with a controller!!!!!', 'Jujutsu Kaisen'] -> I played among us but with a controller!!!!!
 usable titles: 41 Counter({'among us': 13, 'fortnite': 8, 'stumble guys': 8, 'clash royale': 8, 'anime': 2, 'rocket league': 1, 'roblox': 1})
-unfair in the whole channel: 23 of 248 ['hehehee', 'Playing fortnite boxfight', 'Playing fortnite boxfight', 'Rocket league', 'Rocket league', 'Rocket league', 'Fortnite one shot', 'Playing fortnite the Pit', 'Playing fortnite boxfight', 'Playing fortnite boxfight', 'Inboxing package from Team Falcons', '']
+unfair in the whole channel: 30 of 248 ['Playing Rocket League', 'Playing fortnite boxfight', 'Playing fortnite boxfight', 'Playing fortnite boxfight', 'Playing fortnite boxfight', 'Playing fortnite boxfight', 'Playing fortnite boxfight', 'Rocket league', 'Rocket league', 'Rocket league', 'Fortnite one shot', 'Playing fortnite the Pit', 'Playing fortnite boxfight', 'Playing fortnite boxfight', 'I played among us best crewmate!!!!!!!!!!!', '', 'Clash Royale Merge tactics!!!!!!!!!!!!!!!!!', 'I played among us best crewmate in Hide n seek!!!!!!!!…', '', 'Clash Royale 2V2 with a unknown teammate!!!!!!!!!!!!!!…', '', '', '', 'I played among us best crewmate in Halloween!!!!!!!!!!!', 'Clash Royale skeleton army mode!!!!!!!!!!!!!!!!!', "I played clash royale but the world's best player!!!!", 'I played clash royale but new map!!!!!', 'I played clash royale but new map!!!!!', 'I played clash royale but new map!!!!! (Part 3)', 'I played Clash royale but new map!!!!! (Part 2)']
