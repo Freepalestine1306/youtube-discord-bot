@@ -13,7 +13,8 @@ YouPepsi fan bot: extras for the Discord server.
   Top comments      every Sunday 3 PM (Riyadh)        -> the week's 5 most-liked comments in #comments
   YouTube replies   the owner replies to a comment in #comments -> posted under it on YouTube (youtube_reply.py)
   Fan answers       a fan answers YouPepsi on YouTube -> posted in #comments, can be replied to as well
-  Question          every day 5 PM                    -> question of the day in #general (questions.txt)
+  Question          every day 5 PM                    -> question of the day in #general (questions.txt), after the
+                                                         best answer to the last one (most people reacted to it)
   Guess the video   Monday and Wednesday 6 PM         -> zoomed-in thumbnail and a poll in #general, answer a day later
   Fan clip          every Saturday 5 PM               -> the most-reacted clip from #fan-clips in #clips-and-highlights
 
@@ -30,7 +31,7 @@ COMMENTS_BLOCK_WORDS (comma-separated) hides comments with those words.
 
 MODE: "" = normal, "check" = look at the setup and post nothing,
       "party" / "recap" / "poll" / "comments" / "top" / "video" / "birthday" / "fans" / "month" /
-      "answers" / "question" / "guess" / "clip" = post a test of that one, without pinging.
+      "answers" / "question" / "best" / "guess" / "clip" = post a test of that one, without pinging.
 """
 
 import json
@@ -44,8 +45,8 @@ from datetime import datetime, timedelta, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from sub_counter import DiscordError, discord, discord_with_file, env, log  # noqa: E402
 from thank_you_bot import api_get, escape_markdown, get_channel, get_video_ids  # noqa: E402
-from fan_games import (answers_to_us, best_clip, can_read_messages, post_answer, post_clip, post_guess,  # noqa: E402
-                       post_question)
+from fan_games import (answers_to_us, best_answer, best_clip, can_read_messages, post_answer, post_best_answer,  # noqa: E402
+                       post_clip, post_guess, post_question)
 from youtube_reply import LoginProblem, Temporary, login, send_replies, sign_in  # noqa: E402
 
 STATE_FILE = os.environ.get("FAN_STATE_FILE", "fan_state.json")
@@ -76,7 +77,7 @@ FEATURES = {  # name -> (variable, channel name, permissions it needs there)
     "month": ("MONTH_CHANNEL_ID", "announcements", ["View Channel", "Send Messages", "Embed Links", "Attach Files"]),
     "comments": ("COMMENTS_CHANNEL_ID", "comments", ["View Channel", "Send Messages", "Embed Links"]),
     "replies": ("COMMENTS_CHANNEL_ID", "comments", ["View Channel", "Send Messages", "Read Message History", "Add Reactions"]),
-    "question": ("QUESTION_CHANNEL_ID", "general", ["View Channel", "Send Messages", "Embed Links"]),
+    "question": ("QUESTION_CHANNEL_ID", "general", ["View Channel", "Send Messages", "Embed Links", "Read Message History"]),
     "guess": ("GUESS_CHANNEL_ID", "general", ["View Channel", "Send Messages", "Embed Links", "Attach Files", "Create Polls"]),
     "clip": ("CLIP_CHANNEL_ID", "clips-and-highlights", ["View Channel", "Send Messages", "Embed Links"]),
     "fan clips": ("FAN_CLIPS_CHANNEL_ID", "fan-clips", ["View Channel", "Read Message History"]),
@@ -425,6 +426,10 @@ def is_blocked(comment):
     return any(re.search(r"\b" + re.escape(w), text) for w in words)
 
 
+def blocked_message(message):
+    return is_blocked({"author": message["author"].get("username", ""), "text": message.get("content") or ""})
+
+
 def top_comments(api_key, channel_id, moment):
     """The past week's most-liked comments by fans, best first. Comments with no likes don't count."""
     week = get_comments(api_key, channel_id, since=moment - timedelta(days=7))
@@ -537,7 +542,7 @@ def main():
         return 0
 
     if mode:
-        if (channel := ready.get("comments" if mode in ("top", "answers") else mode)) is None \
+        if (channel := ready.get({"top": "comments", "answers": "comments", "best": "question"}.get(mode, mode))) is None \
                 or mode == "clip" and "fan clips" not in ready:
             log(f"Can't test {mode} until it is set up (see above).")
             return 1
@@ -562,6 +567,13 @@ def main():
                 post_comments(token, channel, api_key, found[-1:], test=True)
             elif mode == "question":
                 post_question(token, channel, today, state.get("question", {}).get("next", 0), test=True)
+            elif mode == "best":
+                best = best_answer(token, server["server"], channel, moment - timedelta(days=2), blocked_message, test=True)
+                if not best:
+                    log("Nobody has a reaction on their reply to the last question yet, so there is nothing to show.")
+                    return 0
+                asked, answer, people = best
+                post_best_answer(token, channel, server["server"], asked, answer, clean_comment(answer["content"]), people, test=True)
             elif mode == "clip":
                 best = best_clip(token, server["server"], ready["fan clips"], moment)
                 if not best:
@@ -700,7 +712,20 @@ def main():
         memory = state.get("question", {"day": "", "next": 0})
         if memory["day"] == today.isoformat():
             return
-        state["question"] = {"day": today.isoformat(), "next": post_question(token, ready["question"], today, memory["next"])}
+        if memory["day"] and memory.get("best") != memory["day"]:
+            memory["best"] = memory["day"]   # one try, so a problem here never holds up the new question
+            state["question"] = memory
+            save_state(state)
+            try:
+                asked_on = datetime.fromisoformat(memory["day"]).replace(tzinfo=RIYADH)
+                best = best_answer(token, server["server"], ready["question"], asked_on, blocked_message)
+                if best:
+                    asked, answer, people = best
+                    post_best_answer(token, ready["question"], server["server"], asked, answer, clean_comment(answer["content"]), people)
+                log("Posted the best answer." if best else "No answer to the last question got a reaction.")
+            except DiscordError as e:
+                problems.append(f"best answer: Discord said {e.status}: {e.body[:200]}")
+        state["question"] = {"day": today.isoformat(), "best": memory.get("best", ""), "next": post_question(token, ready["question"], today, memory["next"])}
         log("Posted the question of the day.")
 
     def guess():
