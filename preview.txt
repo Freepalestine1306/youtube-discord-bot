@@ -1,9 +1,19 @@
-0 _IBuwCqzNZE (720, 1280) | ['I played among us but the best player on earth!!!!!!', 'hehehee', 'Playing Rocket League', 'I played among us but with a controller!!!!!'] -> hehehee
-1 aIGB20EyDYo (1080, 1920) | ['Addition for kindergarten!!!', 'Playing Rocket League', 'We went to gear hira.', 'my dad teaching me how to drive'] -> Playing Rocket League
-2 832za2M0MIs (1280, 720) | ['I played stumble guys Grand Prix for the first time wi…', 'I played among us but with the worst challenge!!!!', 'Fortnite one shot', 'Playing fortnite the Pit'] -> I played among us but with the worst challenge!!!!
-3 jbG2aKxY8kg (1080, 1920) | ['I found strange things🧐🤔🫤', 'Onepiece', 'Clash Royale but with my uncle 2V2', 'Lesson 2'] -> Onepiece
-4 iKWfY9icUjM (1280, 720) | ['I played stumble guys Grand Prix for the first time wi…', 'I played Clash royale but new map!!!!! (Part 2)', 'I played stumble guys with my sister!!!!!!!!!!!!!!!!', 'I played among us hide and seek!!!'] -> I played stumble guys Grand Prix for the first time wi…
-5 6LnHDPf7NKA (1280, 720) | ['I played amoung us but the best crewmate on earth!!! (…', 'I played among us but the best player on earth!!!!!!', 'Clash Royale 2V2 with a unknown teammate!!!!!!!!!!!!!!…', 'The best hotel in Makkah'] -> I played among us but the best player on earth!!!!!!
-6 X-aGbJIG5iE (1280, 720) | ['I played stumble guys new mode!!!!', 'Onepiece', 'Amoung us new mode with my sister (part 3)', 'I played among us but 2 new roles!!!!'] -> I played among us but 2 new roles!!!!
-7 vL0rYSYb_ZU (1280, 720) | ['I played among us but with the hardest challenge!!!', 'I found cute things😊😍🥰', 'Amoung us new mode with my sister (part 3)', "I played clash royale but the world's best player!!!!"] -> I played clash royale but the world's best player!!!!
-8 eezgNXoQ9JM (1280, 720) | ['I played among us but without talking!!!!!', 'Measuring length for kindergarten', 'I played stumble guys but the worst stumble on earth!!…', 'Amoung us for the second time in the channel (part2)'] -> Amoung us for the second time in the channel (part2)
+thumbnails skipped: I played clash royale but new map!!!!! (Part 3); 
+ 0 ['Rocket league', 'Playing fortnite 1v1', 'Clash Royale but with my uncle 2V2', 'The worst accident 😳'] -> Playing fortnite 1v1
+
+ 1 ['I played stumble guys Grand Prix for the first time wi…', 'Amoung us for the second time in the channel (part2)', 'I played among us best crewmate in Hide n seek!!!!!!!!…', 'I played clash royale but new map!!!!!'] -> I played stumble guys Grand Prix for the first time wi…
+
+ 2 ['I played among us hide and seek!!!', 'I played stumble guys for the first time with my siste…', 'Explaining the meaning of patterns', 'Clash Royale but with my uncle 2V2'] -> I played stumble guys for the first time with my siste…
+
+ 3 ['Introduction of my channel!', "I played clash royale but the world's best player!!!!", 'I played among us but with the hardest challenge!!!', 'Playing fortnite 1v1'] -> I played among us but with the hardest challenge!!!
+
+ 4 ['Introduction of my channel!', 'What are numbers for kindergarten', "I'm @Ownerofvo1d and I infiltrated my friends channel", 'The worst accident 😳'] -> What are numbers for kindergarten
+
+ 5 ['I played among us but the best player on earth!!!!!!', 'Playing Rocket League', 'Amoung us new mode with my sister (part 4)', 'Playing fortnite 1v1'] -> Playing Rocket League
+
+ 6 ['YouPepsi Channel Trailer', 'I played stumble guys for the first time with my siste…', 'Amoung us for the second time in the channel (part2)', 'I played clash royale but new map!!!!!'] -> Amoung us for the second time in the channel (part2)
+hehehee; 
+ 7 ['Playing Rocket League', 'I played stumble AFTER 2 MONTHS with my sister!!!!', 'Clash Royale for the first time in the channel (part 1)', 'Lesson 2'] -> Clash Royale for the first time in the channel (part 1)
+
+ 8 ['I played stumble guys new mode with my sister!!!!', 'i played among us but best player ever!!!!', 'All about money for kindergarten', 'Finally playing Fortnite battle royale!!!!!'] -> Finally playing Fortnite battle royale!!!!!
+unfair in the whole channel: 23 of 248 ['hehehee', 'Playing fortnite boxfight', 'Playing fortnite boxfight', 'Rocket league', 'Rocket league', 'Rocket league', 'Fortnite one shot', 'Playing fortnite the Pit', 'Playing fortnite boxfight', 'Playing fortnite boxfight', 'Inboxing package from Team Falcons', '']
