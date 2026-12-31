@@ -10,12 +10,12 @@ print("thumbnails skipped:",end=" ")
 for i in range(9):
     skip=[]
     while True:
-        p=g.make_puzzle(vids,used+skip,f"q{i}/{len(skip)}");t=g.get_thumbnail(p[0]["id"])
+        p=g.make_puzzle(vids,used+skip,f"r{i}/{len(skip)}");t=g.get_thumbnail(p[0]["id"])
         if is_fair(t):break
         skip.append(p[0]["id"]);print(p[0]["name"],end="; ")
     used.append(p[0]["id"]);im=Image.open(io.BytesIO(t))
     print("\n",i,p[1],"->",p[1][p[2]])
-    c=Image.open(io.BytesIO(render_guess(t,random.Random(f"q{i}")))).resize((400,269));sheet.paste(c,(10+(i%3)*410,10+(i//3)*410))
+    c=Image.open(io.BytesIO(render_guess(t,random.Random(f"r{i}")))).resize((400,269));sheet.paste(c,(10+(i%3)*410,10+(i//3)*410))
     im.thumbnail((400,120));sheet.paste(im,(10+(i%3)*410,285+(i//3)*410))
 bad=[]
 for v in vids:

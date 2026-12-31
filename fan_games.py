@@ -133,28 +133,44 @@ def short_title(title):
 
 
 def game_of(title):
-    """Which game a video is about, or None. Two videos of one game look too much alike to tell apart."""
+    """Which game a video is about, or None."""
     title = title.lower()
     return next((name for name, known_as in GAMES.items() if re.search(known_as, title)), None)
 
 
+def same_title(title):
+    """Titles that nobody could tell apart become the same: "Playing Rocket League" and "Rocket league", part 3 and part 4."""
+    title = re.sub(r"\(?\bpart ?\d+\)?", "", short_title(title).lower().replace("amoung", "among"))
+    return " ".join(w for w in re.findall(r"\w+", title) if w not in ("i", "played", "playing", "the", "a", "but"))
+
+
 def make_puzzle(videos, used, seed):
-    """(video, four titles, which one is right). None if there aren't four different titles."""
+    """(video, four titles, which one is right). None if there aren't four different titles.
+
+    Two of the four are about the same game and the other two about another one, so seeing which
+    game it is isn't enough, and the titles don't give the answer away either."""
     rng = random.Random(seed)
     named = {}
     for v in sorted(videos, key=lambda v: v["views"], reverse=True):   # the most-watched one of each title
-        name = short_title(v["title"])
-        if len(name) >= 4:
-            named.setdefault(name.lower(), dict(v, name=name))
+        name, key = short_title(v["title"]), same_title(v["title"])
+        if len(name) >= 4 and key:
+            named.setdefault(key, dict(v, name=name))
     known = list(named.values())[:100]
     if len(known) < 4:
         return None
     fresh = [v for v in known if v["id"] not in used] or known
     video = rng.choice(fresh)
     others = [v for v in known if v["id"] != video["id"]]
+    by_game = {}
+    for v in others:
+        by_game.setdefault(game_of(v["title"]), []).append(v)
     game = game_of(video["title"])
-    unlike = [v for v in others if not game or game_of(v["title"]) != game]
-    options = rng.sample(unlike if len(unlike) >= 3 else others, 3) + [video]
+    same = by_game.pop(game, [])
+    pairs = [vs for _, vs in sorted(by_game.items(), key=lambda kv: str(kv[0])) if len(vs) >= 2]
+    if same and pairs:
+        options = [video, rng.choice(same)] + rng.sample(rng.choice(pairs), 2)
+    else:
+        options = [video] + rng.sample(others, 3)
     rng.shuffle(options)
     return video, [o["name"] for o in options], options.index(video)
 
