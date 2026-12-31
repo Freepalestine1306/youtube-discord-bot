@@ -114,14 +114,27 @@ def youtube(method, resource, token, payload=None, **params):
         raise Temporary(f"Could not reach YouTube: {e}") from None
 
 
+def words(text):
+    """The words of a comment without the @name in front, to compare two of them."""
+    text = re.sub(r"[\u200b-\u200f\u2060\ufeff]", "", text).split()
+    return text[1:] if len(text) > 1 and text[0].startswith("@") else text
+
+
 def answer_comment(token, yt_channel, comment, text, written):
     """Post `text` under a comment. Looks first, so a run that got cut off can't make it post twice."""
+    if "." in comment:   # a reply: YouTube only has one level, so it goes in the same thread with the fan's @name
+        found = youtube("GET", "comments", token, part="snippet", id=comment, textFormat="plainText").get("items")
+        if not found:
+            raise Refused("that comment isn't on YouTube anymore")
+        name = found[0]["snippet"].get("authorDisplayName", "")
+        comment = comment.split(".")[0]
+        text = f"{name} {text}" if name.startswith("@") else text
     there = youtube("GET", "comments", token, part="snippet", parentId=comment, maxResults=100, textFormat="plainText")
     for r in there.get("items", []):
         s = r["snippet"]
         when = datetime.fromisoformat(s["publishedAt"].replace("Z", "+00:00"))
         if ((s.get("authorChannelId") or {}).get("value") == yt_channel and when >= written - timedelta(minutes=1)
-                and s.get("textDisplay", "").split() == text.split()):
+                and words(s.get("textDisplay", "")) == words(text)):
             log("That reply is already on YouTube.")
             return
     youtube("POST", "comments", token, {"snippet": {"parentId": comment, "textOriginal": text}}, part="snippet")

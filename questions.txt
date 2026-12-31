@@ -1,0 +1,108 @@
+# Question of the day (fan_games.py). One question per line, asked from top to bottom, then from the start again.
+# Add your own anywhere. Lines that start with # are skipped.
+# A line that starts with a date (month-day) is asked on that day, every year, instead of the next one.
+# Keep them fun, and don't ask for real names, ages, schools or where people live.
+12-31: It's the last day of the year! What was the best game you played this year?
+01-01: Happy New Year! 🎆 What's your gaming goal for this year?
+08-17: The first YouPepsi video came out on this day in 2025! Which YouPepsi video is your favourite of all time?
+Fortnite or Rocket League? Pick one and say why!
+What's the best Fortnite skin ever made?
+What's your favourite place to land in Fortnite?
+If you could add any power to Fortnite, what would it be?
+Would you rather win every game but play alone, or lose a lot but play with friends?
+What's the funniest thing that ever happened to you in a game?
+Controller or keyboard and mouse?
+What game could you play forever and never get bored of?
+What's your proudest gaming moment?
+In Among Us, are you better as a crewmate or an impostor?
+What's the worst excuse you ever used after losing a game?
+Which video game world would you live in for a week?
+What's the first game you ever played?
+Aim or building: which one matters more?
+What's the best car in Rocket League?
+What's your favourite YouPepsi video so far?
+What snack is the best for gaming?
+Would you rather have the best aim in the world or the best game sense?
+What game did everyone love but you didn't?
+What's the hardest boss you ever beat?
+If YouPepsi made a video with you, what would you play?
+What's the best Fortnite season of all time?
+Do you play better with music on or off?
+What's one game you think everyone should try?
+Would you rather play only old games or only new games forever?
+What's the best emote in Fortnite?
+What was your longest gaming session ever?
+Who is the best gaming character of all time?
+What's the most annoying thing a teammate can do?
+Solo, duo, trio or squad?
+What's a game you want to get better at?
+If your life was a video game, what would the first level be?
+What's the best sound in any game?
+Would you rather fly in every game or be invisible in every game?
+What game has the best music?
+What's a small thing in a game that makes you really happy?
+Which video idea should YouPepsi do next?
+What's the rarest thing you ever got in a game?
+Would you rather score a goal from the air or make the best save ever?
+What's your lucky skin or item?
+Would you rather fight one giant llama or 100 tiny llamas?
+What's a game you stopped playing but miss?
+What's the best game to play with family?
+What's your favourite Fortnite weapon of all time?
+If you could make your own game, what would it be about?
+What's the best game map ever?
+Do you rage, or do you stay calm when you lose?
+What would your gamer superhero name be?
+What's the most aura thing you ever did in a game?
+Would you rather have unlimited V-Bucks or be a pro player?
+What's the best game mode in Rocket League?
+Which game has the best story?
+What makes a video so good that you watch it twice?
+Early morning gaming or late night gaming?
+What's the scariest game you ever played?
+What's the best thing about this server?
+If you could bring back one old Fortnite item, which one?
+What's a gaming skill you learned that you're proud of?
+Would you rather play with no sound or with the screen upside down?
+Who would win in a boxfight: you or your best friend?
+What colour should every gaming setup be?
+What's the best mini-game inside a bigger game?
+What's one rule you would add to Among Us?
+What game do you want for your next birthday?
+Would you rather have a pet dragon or a pet Creeper?
+What's the best comeback you ever made?
+What's your favourite thing to do in creative mode?
+What anime character would be the best at Fortnite?
+What's something in games that makes no sense but nobody talks about?
+Phone, console or PC?
+What's the best team name you can think of?
+What's the best advice for someone who just started Fortnite?
+What's the best advice for someone who just started Rocket League?
+If games had smells, which one would smell the best?
+What's your favourite Discord emoji on this server?
+Would you rather start every game with a sniper or with a shotgun?
+What's the longest you ever spent on one level?
+What game would you play with your favourite YouTuber?
+What's a game that looks easy but is really hard?
+Which game character would be the worst teammate?
+Which game character would be the best teacher?
+What's better: a win with 0 kills or second place with 15 kills?
+What's your favourite kind of YouPepsi video: funny, aura or skills?
+If you had 24 hours to make a YouTube video, what would it be?
+What's the best update a game ever got?
+What's the worst update a game ever got?
+Would you rather never lag again or never get a bad teammate again?
+What's the best vehicle in any game?
+What's the first thing you do when you load into a match?
+What game would be the funniest in real life?
+What's your best gaming trick that nobody knows?
+What should YouPepsi do at 200 subscribers?
+Would you rather have every skin or every emote?
+What's a challenge YouPepsi should try in Fortnite?
+What's a challenge YouPepsi should try in Rocket League?
+What's the best game to play when it's raining?
+If you could play as any animal in Fortnite, which one?
+What makes someone a good teammate?
+What's the best game intro or menu screen?
+Which two games would you mix together?
+What's the most lucky win you ever had?
