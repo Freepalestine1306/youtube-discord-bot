@@ -29,8 +29,10 @@ SIZES = ["oardefault", "maxresdefault", "sddefault", "hqdefault"]   # the first 
 NUMBERS = ["1️⃣", "2️⃣", "3️⃣", "4️⃣"]
 BLUE, GOLD = 0x16AAFA, 0xFFD84A
 GUESS_HOURS = 24
-GAMES = {"among us": r"amou?ng ?us", "fortnite": r"fortnite|box ?fight", "rocket league": r"rocket ?league",
-         "stumble guys": r"stumble", "clash royale": r"clash", "roblox": r"roblox", "minecraft": r"minecraft"}
+GAMES = {"among us": r"amou?ng ?us", "fortnite": r"fortnite|box ?fight|^battle royale", "rocket league": r"rocket ?league",
+         "stumble guys": r"stumble", "clash royale": r"clash", "roblox": r"roblox", "minecraft": r"minecraft",
+         "anime": r"jujutsu|one ?piece|naruto|anime"}
+FILLER = set("i played playing finally the a an but with my on in of for earth ever and".split())
 VIDEO_FILE = re.compile(r"(?i)\.(mp4|mov|webm|mkv|avi|m4v)$")
 READS_MESSAGES = 1 << 18 | 1 << 19   # the app flags for "Message Content Intent"
 
@@ -168,7 +170,7 @@ def short_title(title):
 
 
 def game_of(title):
-    """Which game a video is about, or None."""
+    """Which game a video is about, or None. Only these are used: other videos show real people, and those don't get zoomed in on."""
     title = title.lower()
     return next((name for name, known_as in GAMES.items() if re.search(known_as, title)), None)
 
@@ -176,7 +178,7 @@ def game_of(title):
 def same_title(title):
     """Titles that nobody could tell apart become the same: "Playing Rocket League" and "Rocket league", part 3 and part 4."""
     title = re.sub(r"\(?\bpart ?\d+\)?", "", short_title(title).lower().replace("amoung", "among"))
-    return " ".join(w for w in re.findall(r"\w+", title) if w not in ("i", "played", "playing", "the", "a", "but"))
+    return " ".join(w for w in re.findall(r"\w+", title) if w not in FILLER)
 
 
 def make_puzzle(videos, used, seed):
@@ -188,7 +190,7 @@ def make_puzzle(videos, used, seed):
     named = {}
     for v in sorted(videos, key=lambda v: v["views"], reverse=True):   # the most-watched one of each title
         name, key = short_title(v["title"]), same_title(v["title"])
-        if len(name) >= 4 and key:
+        if len(name) >= 4 and key and game_of(v["title"]):
             named.setdefault(key, dict(v, name=name))
     known = list(named.values())[:100]
     if len(known) < 4:

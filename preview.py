@@ -10,13 +10,18 @@ print("thumbnails skipped:",end=" ")
 for i in range(9):
     skip=[]
     while True:
-        p=g.make_puzzle(vids,used+skip,f"s{i}/{len(skip)}");t=g.get_thumbnail(p[0]["id"])
+        p=g.make_puzzle(vids,used+skip,f"t{i}/{len(skip)}");t=g.get_thumbnail(p[0]["id"])
         if is_fair(t):break
         skip.append(p[0]["id"]);print(p[0]["name"],end="; ")
     used.append(p[0]["id"]);im=Image.open(io.BytesIO(t))
     print("\n",i,p[1],"->",p[1][p[2]])
-    c=Image.open(io.BytesIO(render_guess(t,random.Random(f"s{i}")))).resize((400,269));sheet.paste(c,(10+(i%3)*410,10+(i//3)*410))
+    c=Image.open(io.BytesIO(render_guess(t,random.Random(f"t{i}")))).resize((400,269));sheet.paste(c,(10+(i%3)*410,10+(i//3)*410))
     im.thumbnail((400,120));sheet.paste(im,(10+(i%3)*410,285+(i//3)*410))
+from collections import Counter
+seen={}
+for v in sorted(vids,key=lambda v:-v["views"]):
+    if g.game_of(v["title"]):seen.setdefault(g.same_title(v["title"]),g.game_of(v["title"]))
+print("usable titles:",len(seen),Counter(seen.values()))
 bad=[]
 for v in vids:
     if not is_fair(g.get_thumbnail(v["id"])):bad.append(g.short_title(v["title"]))
